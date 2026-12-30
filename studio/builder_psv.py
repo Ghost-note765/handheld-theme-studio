@@ -357,7 +357,12 @@ def build_psv_theme(
     _ensure_psv_icons(out_dir)
 
     res_str = cfg.get("resolution", "480x272")
-    w, h = (320, 176) if res_str == "320x176" else (480, 272)
+    if res_str == "320x176":
+        w, h = 320, 176
+    elif res_str == "400x224":
+        w, h = 400, 224
+    else:
+        w, h = 480, 272
     fps = float(cfg.get("fps", 6))
     n_frames = int(cfg.get("clip_frames", 21))
     pages = cfg.get("pages") or [{"page": 1, "start_sec": 15.0, "label": "Page 1"}]

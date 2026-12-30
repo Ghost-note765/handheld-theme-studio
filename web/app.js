@@ -567,27 +567,91 @@
 
     orderedKeys.forEach((fname) => {
       const items = groups.get(fname);
+      const isUncat = fname === "未分类";
       const isCollapsed = !q && fFilter === "__all__" && !!state.collapsedFolders[fname];
       const head = document.createElement("div");
       head.className = "drawer-folder-head";
+      head.title = isUncat ? "拖主题到此处可移出文件夹" : "点击折叠/展开 · 拖主题到此处即可移入此文件夹";
       head.innerHTML = `
         <div class="drawer-folder-left">
           <span style="font-size:10px; width:10px;">${isCollapsed ? "▸" : "▾"}</span>
           ${folderIconSvg}
           <span class="drawer-folder-name">${escapeHtml(fname)}</span>
         </div>
-        <span class="drawer-folder-cnt">${items.length}</span>`;
+        <div class="drawer-folder-right">
+          <div class="drawer-folder-acts">
+            <button type="button" class="folder-act-btn" data-f-push title="将该文件夹内所有主题推送至选中掌机">推组</button>
+            ${!isUncat ? `<button type="button" class="folder-act-btn" data-f-ren title="重命名此文件夹">改名</button><button type="button" class="folder-act-btn" data-f-del title="解散文件夹（主题移回未分类）">解散</button>` : ""}
+          </div>
+          <span class="drawer-folder-cnt">${items.length}</span>
+        </div>`;
       const body = document.createElement("div");
       body.className = "drawer-folder-items" + (isCollapsed ? " collapsed" : "");
-      head.onclick = () => {
+
+      // Drag-and-drop dropzone on folder header & body!
+      const handleDragOver = (e) => {
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        head.classList.add("drag-over");
+      };
+      const handleDragLeave = () => head.classList.remove("drag-over");
+      const handleDrop = async (e) => {
+        e.preventDefault();
+        head.classList.remove("drag-over");
+        const draggedPid = e.dataTransfer.getData("text/plain");
+        if (!draggedPid) return;
+        const targetFolder = isUncat ? "" : fname;
+        await moveProjectToFolder(draggedPid, targetFolder);
+      };
+      head.addEventListener("dragover", handleDragOver);
+      head.addEventListener("dragleave", handleDragLeave);
+      head.addEventListener("drop", handleDrop);
+      body.addEventListener("dragover", handleDragOver);
+      body.addEventListener("dragleave", handleDragLeave);
+      body.addEventListener("drop", handleDrop);
+
+      head.onclick = (e) => {
+        if (e.target.closest(".folder-act-btn")) return;
         const next = !state.collapsedFolders[fname];
         state.collapsedFolders[fname] = next;
         savePrefsToDisk({ collapsed_folders: state.collapsedFolders });
         renderDrawer();
       };
+      const btnPush = head.querySelector("[data-f-push]");
+      if (btnPush) {
+        btnPush.onclick = (e) => {
+          e.stopPropagation();
+          promptDeployBatch(items.map((x) => x.id), `文件夹「${fname}」(${items.length} 套)`);
+        };
+      }
+      const btnRen = head.querySelector("[data-f-ren]");
+      if (btnRen) {
+        btnRen.onclick = (e) => {
+          e.stopPropagation();
+          openRenameFolderSheet(fname);
+        };
+      }
+      const btnDel = head.querySelector("[data-f-del]");
+      if (btnDel) {
+        btnDel.onclick = async (e) => {
+          e.stopPropagation();
+          await api("/api/folders/rename", { method: "POST", body: JSON.stringify({ old_name: fname, new_name: "" }) });
+          await refreshProjects(state.currentId);
+          setStatus(`已解散文件夹「${fname}」，内含主题移回未分类`);
+        };
+      }
+
       items.forEach((p) => {
         const row = document.createElement("div");
         row.className = "drawer-item" + (p.id === state.currentId ? " active" : "");
+        row.draggable = true;
+        row.title = "点击打开 · 拖拽到上方任意文件夹名上即可归类";
+        row.addEventListener("dragstart", (e) => {
+          e.dataTransfer.setData("text/plain", p.id);
+          e.dataTransfer.effectAllowed = "move";
+          row.classList.add("dragging");
+        });
+        row.addEventListener("dragend", () => row.classList.remove("dragging"));
         const v3 = p.build?.validation_3ds;
         const vp = p.build?.validation_psv;
         const led3 = v3 ? (v3.passed ? "led-ok" : "led-err") : (p.build?.zip_3ds_path ? "led-warn" : "led-off");
@@ -606,6 +670,74 @@
       });
       list.appendChild(head);
       list.appendChild(body);
+    });
+  }
+
+  async function moveProjectToFolder(pid, targetFolder) {
+    const target = state.projects.find((x) => x.id === pid);
+    if (!target || (target.folder || "").trim() === targetFolder) return;
+    const data = await api(`/api/projects/${encodeURIComponent(pid)}`);
+    const proj = data.project;
+    proj.folder = targetFolder;
+    const saved = await api(`/api/projects/${encodeURIComponent(pid)}`, {
+      method: "PUT",
+      body: JSON.stringify(proj),
+    });
+    const idx = state.projects.findIndex((x) => x.id === pid);
+    if (idx >= 0) state.projects[idx] = saved.project;
+    if (state.current && state.current.id === pid) {
+      state.current = saved.project;
+      if ($("inp-folder")) $("inp-folder").value = targetFolder;
+    }
+    if (targetFolder) state.collapsedFolders[targetFolder] = false;
+    renderDrawer();
+    setStatus(`已将「${proj.title || pid}」移入 ${targetFolder || "未分类"}`);
+  }
+
+  function openRenameFolderSheet(oldName) {
+    openSheet({
+      icon: ICON_APP,
+      title: `重命名文件夹「${oldName}」`,
+      desc: "将把此文件夹内的全部主题同步迁移至新文件夹名（留空则解散至未分类）。",
+      html: `<div class="form-row"><label style="width:86px;">新文件夹名：</label><input class="aqua-input flex-1" id="sh-ren-folder" value="${escapeHtml(oldName)}" /></div>`,
+      buttons: [
+        { label: "取消", onClick: closeSheet },
+        {
+          label: "确定改名",
+          primary: true,
+          onClick: async () => {
+            const newName = ($("sh-ren-folder")?.value || "").trim();
+            closeSheet();
+            await api("/api/folders/rename", { method: "POST", body: JSON.stringify({ old_name: oldName, new_name: newName }) });
+            await refreshProjects(state.currentId);
+            setStatus(newName ? `已将「${oldName}」改名为「${newName}」` : `已解散文件夹「${oldName}」`);
+          },
+        },
+      ],
+    });
+  }
+
+  function openNewFolderSheet() {
+    openSheet({
+      icon: ICON_APP,
+      title: "新建主题文件夹",
+      desc: state.current ? `新建文件夹并把当前选中的「${state.current.title || state.current.id}」放入其中。` : "输入新文件夹名称。",
+      html: `<div class="form-row"><label style="width:86px;">文件夹名：</label><input class="aqua-input flex-1" id="sh-new-folder" placeholder="例如：东方 / 术力口 / 收藏精选" /></div>`,
+      buttons: [
+        { label: "取消", onClick: closeSheet },
+        {
+          label: "创建并移入",
+          primary: true,
+          onClick: async () => {
+            const fname = ($("sh-new-folder")?.value || "").trim();
+            if (!fname) return;
+            closeSheet();
+            if (state.current) {
+              await moveProjectToFolder(state.current.id, fname);
+            }
+          },
+        },
+      ],
     });
   }
 
@@ -695,6 +827,15 @@
     $("sel-cookies-browser").value = p.source?.cookies_browser || "";
     $("inp-video-path").value = p.source?.video_path || "";
     $("inp-audio-path").value = p.source?.audio_path || "";
+    const hasAudioSrc = !!(p.source?.audio_path || p.source?.video_path);
+    if ($("row-bgm-player") && $("aud-bgm-preview")) {
+      $("row-bgm-player").style.display = hasAudioSrc ? "flex" : "none";
+      const aUrl = hasAudioSrc ? `/api/projects/${encodeURIComponent(p.id)}/audio` : "";
+      if ($("aud-bgm-preview").dataset.src !== aUrl) {
+        $("aud-bgm-preview").dataset.src = aUrl;
+        $("aud-bgm-preview").src = aUrl;
+      }
+    }
 
     const mb = [];
     if (p.source?.width && p.source?.height) {
@@ -783,10 +924,23 @@
     $("chk-3ds-bot-sub").checked = !!c3.bottom_crop_subtitle;
     $("chk-3ds-bgm").checked = c3.bgm_enabled !== false;
     $("chk-3ds-reuse-bgm").checked = c3.reuse_existing_bgm !== false;
+    const bgmStart = Math.max(0, numOr(c3.bgm_start_sec, 0));
+    if ($("sld-3ds-bgm-start")) {
+      $("sld-3ds-bgm-start").max = Math.max(60, Math.round(dur));
+      $("sld-3ds-bgm-start").value = bgmStart.toFixed(1);
+    }
+    if ($("lbl-3ds-bgm-start")) $("lbl-3ds-bgm-start").textContent = `${bgmStart.toFixed(1)}s`;
     $("sld-3ds-bgm-max").value = c3.bgm_max_sec || 170;
     $("lbl-3ds-bgm-max").textContent = `${c3.bgm_max_sec || 170}s`;
     $("sld-3ds-bgm-gain").value = c3.bgm_gain_db ?? -1.5;
     $("lbl-3ds-bgm-gain").textContent = `${Number(c3.bgm_gain_db ?? -1.5).toFixed(1)}dB`;
+    if ($("btn-3ds-clear-ov")) {
+      const hasOv = !!(c3.top_image_override || c3.bottom_image_override) && !!p.source?.video_path;
+      $("btn-3ds-clear-ov").style.display = hasOv ? "inline-flex" : "none";
+    }
+    if ($("btn-3ds-upload-bot")) {
+      $("btn-3ds-upload-bot").style.display = (c3.mode || "slowscroll") === "portrait_hinge" ? "none" : "inline-flex";
+    }
     update3dsBudgetBar();
     renderPaletteSwatches(c3.palette || {});
     update3dsPreviewImages();
@@ -1208,6 +1362,9 @@
     const mode = $("sel-3ds-mode")?.value || "slowscroll";
     const useTopLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsTop || !hasBuilt)) || hasNonZeroXy("top");
     const useBotLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt)) || hasNonZeroXy("bot");
+    if ($("btn-3ds-view-live")) $("btn-3ds-view-live").classList.toggle("aqua-btn-primary", useTopLive || useBotLive);
+    if ($("btn-3ds-view-built")) $("btn-3ds-view-built").classList.toggle("aqua-btn-primary", !(useTopLive || useBotLive));
+    if ($("btn-3ds-upload-bot")) $("btn-3ds-upload-bot").style.display = mode === "portrait_hinge" ? "none" : "inline-flex";
 
     $("n3ds-mockup-live").style.display = "flex";
     $("n3ds-mockup-built").style.display = "none";
@@ -1287,18 +1444,21 @@
     const res = $("sel-psv-res").value;
     const fps = Number($("sel-psv-fps").value || 6);
     const pages = (state.current?.theme_psv?.pages || []).length || 7;
-    const pxFactor = res === "320x176" ? 0.43 : 1.0;
+    const pxFactor = res === "320x176" ? 0.43 : (res === "400x224" ? 0.68 : 1.0);
     const load = pxFactor * (fps / 6.0);
-    let rating = "Silky（丝滑）";
+    let rating = "Silky（默认频率也稳）";
     let cls = "";
-    let pct = 38;
-    if (load > 1.2) {
-      rating = "Balanced（高帧高清）";
+    let pct = 36;
+    if (load > 1.15) {
+      rating = "Heavy（需超频 444MHz+）";
       cls = "warn";
-      pct = 76;
-    } else if (load > 0.7) {
-      rating = "Silky HD（480×272 @ 6fps 甜点）";
-      pct = 58;
+      pct = 86;
+    } else if (load > 0.85) {
+      rating = "HD（480×272 · 建议轻超频）";
+      pct = 66;
+    } else if (load > 0.52) {
+      rating = "Balanced（清晰防卡顿甜点）";
+      pct = 50;
     }
     $("lbl-psv-fluidity").textContent = `${rating} · ${pages} 页`;
     const bar = $("bar-psv-fluidity");
@@ -1557,6 +1717,7 @@
     p.theme_3ds.bottom_crop_subtitle = $("chk-3ds-bot-sub").checked;
     p.theme_3ds.bgm_enabled = $("chk-3ds-bgm").checked;
     p.theme_3ds.reuse_existing_bgm = $("chk-3ds-reuse-bgm").checked;
+    p.theme_3ds.bgm_start_sec = numOr($("sld-3ds-bgm-start")?.value, 0);
     p.theme_3ds.bgm_max_sec = numOr($("sld-3ds-bgm-max").value, 170);
     p.theme_3ds.bgm_gain_db = numOr($("sld-3ds-bgm-gain").value, -1.5);
 
@@ -1932,8 +2093,8 @@
     }
   }
 
-  function promptDeployCurrent() {
-    if (!state.current) return;
+  function promptDeployBatch(projectIds, labelText) {
+    if (!projectIds || !projectIds.length) return;
     const selected = state.consoles.filter((c) => c.enabled);
     if (!selected.length) {
       openSheet({
@@ -1948,14 +2109,14 @@
     const names = selected.map((c) => c.name).join("、");
     openSheet({
       icon: ICON_CAUTION,
-      title: `确认推送「${state.current.title}」至 ${selected.length} 台掌机？`,
+      title: `确认推送 ${labelText} 至 ${selected.length} 台掌机？`,
       desc: touchesPsv
-        ? `目标设备：${names}。推送前将强制执行双平台安全闸门；PSV 写入 app.db 前会自动备份、使用 8KB 安全块上传并执行 SHA-256 回读校验（异常自动回滚）。`
-        : `目标设备：${names}。推送前将强制复验 3DS 立体声 BCSTM 与解码回环，不通过即直接拦截。`,
+        ? `目标设备：${names}（多台并行直推）。推送前将强制执行双平台安全闸门；PSV 写入 app.db 前自动备份并 8KB 事务回读校验。`
+        : `目标设备：${names}（多台并行直推）。推送前将强制复验 3DS 立体声 BCSTM 与解码回环，不通过即拦截。`,
       buttons: [
         { label: "取消", onClick: closeSheet },
         {
-          label: "确认推送",
+          label: `确认推送 (${projectIds.length} 套)`,
           primary: true,
           onClick: async () => {
             closeSheet();
@@ -1963,7 +2124,7 @@
             const res = await api("/api/deploy", {
               method: "POST",
               body: JSON.stringify({
-                project_ids: [state.current.id],
+                project_ids: projectIds,
                 console_ids: selected.map((c) => c.id),
                 register_db: $("chk-deploy-appdb").checked,
                 force: $("chk-deploy-force").checked,
@@ -1974,6 +2135,11 @@
         },
       ],
     });
+  }
+
+  function promptDeployCurrent() {
+    if (!state.current) return;
+    promptDeployBatch([state.current.id], `「${state.current.title || state.current.id}」`);
   }
 
   // --- Wire Events ---
@@ -2095,6 +2261,78 @@
     $("btn-build-psv").onclick = () => runBuild("psv");
     $("tb-deploy").onclick = promptDeployCurrent;
     $("btn-deploy-current").onclick = promptDeployCurrent;
+    if ($("btn-deploy-all-passed")) {
+      $("btn-deploy-all-passed").onclick = () => {
+        const ready = state.projects.filter(
+          (p) => (p.build?.validation_3ds?.passed || p.build?.validation_psv?.passed)
+        );
+        if (!ready.length) {
+          setStatus("尚未有绿灯安检通过的主题，请先点抽屉顶部「全检」");
+          return;
+        }
+        promptDeployBatch(ready.map((x) => x.id), `全部绿灯主题 (${ready.length} 套)`);
+      };
+    }
+    if ($("btn-drawer-new-folder")) $("btn-drawer-new-folder").onclick = openNewFolderSheet;
+
+    if ($("btn-upload-audio") && $("inp-audio-file")) {
+      $("btn-upload-audio").onclick = () => $("inp-audio-file").click();
+      $("inp-audio-file").onchange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !state.current) return;
+        setStatus(`正在导入音频 ${file.name}…`);
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/upload_audio`, {
+              method: "POST",
+              body: JSON.stringify({ data_url: reader.result, filename: file.name }),
+            });
+            state.current = res.project;
+            renderCurrentProject();
+            setStatus(`已替换 BGM 音频源：${file.name}（可直接点试听，构建时将重新压制）`);
+          } catch (err) {
+            setStatus(`音频导入失败：${err.message}`);
+          }
+          e.target.value = "";
+        };
+        reader.readAsDataURL(file);
+      };
+    }
+    if ($("btn-3ds-upload-bot") && $("inp-3ds-bot-file")) {
+      $("btn-3ds-upload-bot").onclick = () => $("inp-3ds-bot-file").click();
+      $("inp-3ds-bot-file").onchange = (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !state.current) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/upload_portrait`, {
+              method: "POST",
+              body: JSON.stringify({ data_url: reader.result, filename: file.name, slot: "bottom" }),
+            });
+            state.current = res.project;
+            state.live3dsBot = true;
+            renderCurrentProject();
+            setStatus(res.analysis?.label || `已替换下屏静图：${file.name}`);
+          } catch (err) {
+            setStatus(`下屏图导入失败：${err.message}`);
+          }
+          e.target.value = "";
+        };
+        reader.readAsDataURL(file);
+      };
+    }
+    if ($("btn-3ds-clear-ov")) {
+      $("btn-3ds-clear-ov").onclick = async () => {
+        if (!state.current) return;
+        state.current.theme_3ds.top_image_override = "";
+        state.current.theme_3ds.bottom_image_override = "";
+        await persistCurrent(true);
+        renderCurrentProject();
+        setStatus("已清除自定义覆盖静图，恢复视频时间轴抽帧");
+      };
+    }
 
     $("btn-probe-fleet").onclick = probeFleet;
     if ($("btn-menu-probe")) $("btn-menu-probe").onclick = probeFleet;
@@ -2974,6 +3212,13 @@
       savePrefsToDisk({ rgb565_3ds: $("chk-3ds-rgb565").checked });
       update3dsPreviewImages();
     };
+    if ($("sld-3ds-bgm-start")) {
+      $("sld-3ds-bgm-start").oninput = () => {
+        $("lbl-3ds-bgm-start").textContent = `${Number($("sld-3ds-bgm-start").value).toFixed(1)}s`;
+      };
+      $("sld-3ds-bgm-start").onchange = () => persistCurrent();
+      attachScrubbyControl($("lbl-3ds-bgm-start"), $("sld-3ds-bgm-start"), { pxPerStep: 5 });
+    }
     $("sld-3ds-bgm-max").oninput = () => {
       $("lbl-3ds-bgm-max").textContent = `${$("sld-3ds-bgm-max").value}s`;
       update3dsBudgetBar();
@@ -3053,6 +3298,46 @@
       const el = $(id);
       if (el) el.onchange = () => persistCurrent();
     });
+    if ($("btn-psv-antilag")) {
+      $("btn-psv-antilag").onclick = () => {
+        if (!state.current) return;
+        openSheet({
+          icon: ICON_APP,
+          title: "PS Vita 动态壁纸防卡顿优化",
+          desc: "PSV 卡顿主因是每帧 VTV1 的 zlib 软解像素吞吐过大（分辨率 × 帧率 × 帧数）。选择降负档位后会自动勾选「复用已有 AT9」，约 5 秒重编即可直接覆盖推送：",
+          html: `
+            <div style="display:flex; flex-direction:column; gap:8px; font-size:12px;">
+              <label style="display:flex; gap:6px; align-items:center; cursor:pointer;"><input type="radio" name="psv-lag-tier" value="balanced" checked /> <strong>高清均衡防卡顿（推荐）</strong>：400×224 · 5 fps · 16 帧/页（算力降 43%，画质依旧清晰）</label>
+              <label style="display:flex; gap:6px; align-items:center; cursor:pointer;"><input type="radio" name="psv-lag-tier" value="silky" /> <strong>极速丝滑（不超频也稳）</strong>：320×176 · 5 fps · 14 帧/页（算力降 64%，333MHz 默认频零掉帧）</label>
+            </div>`,
+          buttons: [
+            { label: "取消", onClick: closeSheet },
+            {
+              label: "应用并立即重编 PSV",
+              primary: true,
+              onClick: async () => {
+                const tier = document.querySelector('input[name="psv-lag-tier"]:checked')?.value || "balanced";
+                closeSheet();
+                const isSilky = tier === "silky";
+                $("sel-psv-res").value = isSilky ? "320x176" : "400x224";
+                $("sel-psv-fps").value = "5";
+                $("inp-psv-frames").value = isSilky ? "14" : "16";
+                $("chk-psv-reuse-bgm").checked = true;
+                (state.current.theme_psv.pages || []).forEach((pg) => {
+                  const d = isSilky ? 2.8 : 3.2;
+                  pg.duration_sec = d;
+                  pg.end_sec = Math.round((numOr(pg.start_sec, 15) + d) * 10) / 10;
+                });
+                updatePsvFluidityBar();
+                await persistCurrent();
+                renderCurrentProject();
+                await runBuild("psv");
+              },
+            },
+          ],
+        });
+      };
+    }
     $("btn-psv-sort-chrono").onclick = async () => {
       if (!state.current) return;
       const pages = state.current.theme_psv.pages || [];

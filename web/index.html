@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.26" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.27" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -45,6 +45,7 @@
           <select class="aqua-select flex-1" id="drawer-folder-filter" style="height:21px; font-size:11px;">
             <option value="__all__">全部文件夹</option>
           </select>
+          <button type="button" class="aqua-btn aqua-btn-small" id="btn-drawer-new-folder" title="新建文件夹并移入当前主题" style="min-width:36px; padding:0 6px;">+ 组</button>
           <button type="button" class="aqua-btn aqua-btn-small" id="btn-drawer-toggle-folders" title="全部展开 / 折叠文件夹" style="min-width:34px; padding:0 6px;">折叠</button>
         </div>
         <div class="drawer-list" id="drawer-list"></div>
@@ -177,6 +178,12 @@
                   <div class="form-row">
                     <label>本地音频路径：</label>
                     <input class="aqua-input flex-1" id="inp-audio-path" placeholder="留空则直接取视频音轨" />
+                    <input type="file" id="inp-audio-file" accept="audio/*" style="display:none;" />
+                    <button type="button" class="aqua-btn aqua-btn-small" id="btn-upload-audio" title="选择本地 MP3 / M4A / WAV 作为 BGM">选音频</button>
+                  </div>
+                  <div class="form-row" id="row-bgm-player" style="display:none; margin-bottom:2px;">
+                    <label>BGM 试听：</label>
+                    <audio id="aud-bgm-preview" controls preload="none" style="flex:1; height:26px;"></audio>
                   </div>
                 </div>
               </div>
@@ -427,7 +434,10 @@
                       <span id="lbl-3ds-xy-title">画面位移与缩放（X / Y / Zoom · 避开 Logo 与转轴）</span>
                       <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
                         <input type="file" id="inp-3ds-portrait-file" accept="image/*" style="display:none;" />
+                        <input type="file" id="inp-3ds-bot-file" accept="image/*" style="display:none;" />
                         <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-upload-portrait" title="导入完整单张长图（绝不预切分，自动识别竖屏连续构图）">导入长图</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-upload-bot" title="单独导入一张本地静图作为下屏壁纸">换下屏图</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-clear-ov" style="display:none;" title="清除自定义覆盖图，恢复视频抽帧">清覆盖</button>
                         <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-auto-frame" title="自动识别图片比例与视觉主体，避开当前机型转轴区">智能识别</button>
                         <button type="button" class="aqua-btn aqua-btn-small aqua-btn-primary" id="btn-xy-tab-top">上屏</button>
                         <button type="button" class="aqua-btn aqua-btn-small" id="btn-xy-tab-bot">下屏</button>
@@ -471,6 +481,11 @@
                       <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="chk-3ds-reuse-bgm" checked /> 复用已有 BGM</label>
                       <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="chk-3ds-bgm" checked /> 含 BGM</label>
                     </div>
+                  </div>
+                  <div class="form-row">
+                    <label>BGM 起始秒：</label>
+                    <input type="range" class="aqua-slider flex-1" id="sld-3ds-bgm-start" min="0" max="180" step="0.5" value="0" />
+                    <span style="width:52px; text-align:right; font-family:var(--aqua-mono); font-size:11.5px;" id="lbl-3ds-bgm-start">0.0s</span>
                   </div>
                   <div class="form-row">
                     <label>截断时长上限：</label>
@@ -525,15 +540,18 @@
                   <div class="form-row">
                     <label>VTV 分辨率：</label>
                     <select class="aqua-select flex-1" id="sel-psv-res">
-                      <option value="480x272">480×272（高清原画推荐，超频/标准均稳）</option>
-                      <option value="320x176">320×176（极速丝滑省内存）</option>
+                      <option value="480x272">480×272（高清 · 建议超频 444MHz+）</option>
+                      <option value="400x224">400×224（清晰防卡顿甜点 · 省 32% 算力）</option>
+                      <option value="320x176">320×176（极速丝滑 · 默认频率零卡顿）</option>
                     </select>
                   </div>
                   <div class="form-row">
                     <label>帧率 / 帧数：</label>
                     <select class="aqua-select" style="width:138px;" id="sel-psv-fps">
-                      <option value="6">6 fps（推荐）</option>
-                      <option value="8">8 fps（更丝滑）</option>
+                      <option value="4">4 fps（最省 CPU）</option>
+                      <option value="5">5 fps（防卡顿甜点）</option>
+                      <option value="6">6 fps（标准推荐）</option>
+                      <option value="8">8 fps（高帧 · 需超频）</option>
                     </select>
                     <input type="number" class="aqua-input" style="width:72px;" id="inp-psv-frames" min="10" max="42" value="21" />
                     <span style="font-size:11.5px; color:#555;">帧/页</span>
@@ -553,6 +571,7 @@
                     <div class="aqua-progress-fill" id="bar-psv-fluidity" style="width:78%;"></div>
                   </div>
                   <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px; flex-wrap:wrap;">
+                    <button class="aqua-btn aqua-btn-small" id="btn-psv-antilag" title="一键切到防卡顿轻量参数（复用 AT9，5 秒重编即可推机）">防卡顿优化</button>
                     <button class="aqua-btn aqua-btn-small" id="btn-psv-sort-chrono">按时间轴排序</button>
                     <button class="aqua-btn aqua-btn-small" id="btn-psv-add-page">+ 加一页</button>
                     <button class="aqua-btn aqua-btn-primary" id="btn-build-psv">构建 PSV 动态主题并通过安检</button>
@@ -667,9 +686,10 @@
             <div class="aqua-group">
               <div class="aqua-group-title">
                 <span>掌机舰队状态（并行 FTP 探测 · 3DS ID0 / extdata 核验 · PSV app.db 体检）</span>
-                <div style="display:flex; gap:8px;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <button class="aqua-btn" id="btn-add-console">+ 新增掌机</button>
                   <button class="aqua-btn" id="btn-probe-fleet">扫描在线状态</button>
+                  <button class="aqua-btn" id="btn-deploy-all-passed" title="把库中所有已安检通过的主题并行推到选中掌机">批量推送全部绿灯</button>
                   <button class="aqua-btn aqua-btn-primary" id="btn-deploy-current">推送当前主题到选中掌机</button>
                 </div>
               </div>
@@ -737,6 +757,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.28"></script>
+  <script src="/app.js?v=1.0.29"></script>
 </body>
 </html>

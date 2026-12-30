@@ -230,6 +230,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                             pass
                     self._send_json({"project": proj})
                     return
+                if len(parts) == 4 and parts[3] == "audio":
+                    ap = Path(proj["source"].get("audio_path") or proj["source"].get("video_path") or "")
+                    if not ap.is_file():
+                        self._send_json({"error": "No audio source available"}, 404)
+                        return
+                    self._send_file(ap, cache_sec=300)
+                    return
+
                 if len(parts) == 4 and parts[3] == "video":
                     vp = Path(proj["source"].get("video_path") or "")
                     if not vp.is_file():
@@ -281,7 +289,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     if not vp.is_file():
                         self._send_json({"error": "No source video for clip preview"}, 404)
                         return
-                    w, h = (320, 176) if res_str == "320x176" else (360, 204)
+                    w, h = (320, 176) if res_str == "320x176" else ((360, 204) if res_str == "400x224" else (360, 204))
                     n_frames = max(6, min(48, int(round(dur_sec * fps))))
                     ckey = hashlib.md5(f"{vp}:{start_sec:.2f}:{dur_sec:.2f}:{fps:.1f}:{w}x{h}".encode()).hexdigest()
                     gif_out = CACHE_DIR / f"clip_{ckey}.gif"
@@ -532,7 +540,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                             arr[:, :, 2] = (arr[:, :, 2] & 0xF8) | (arr[:, :, 2] >> 5)
                             im = Image.fromarray(arr)
                         elif sim == "psv_vtv":
-                            vw, vh = (320, 176) if res_str == "320x176" else (480, 272)
+                            vw, vh = (320, 176) if res_str == "320x176" else ((400, 224) if res_str == "400x224" else (480, 272))
                             im = ImageOps.fit(im, (vw, vh), method=Image.Resampling.LANCZOS)
                             # Exact VTV1 256-color MedianCut palette quantization (no dither)
                             im = im.quantize(
@@ -860,6 +868,21 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"projects": created, "count": len(created), "job_id": jid}, 202)
                 return
 
+            if path == "/api/folders/rename":
+                old_name = (body.get("old_name") or "").strip()
+                new_name = (body.get("new_name") or "").strip()
+                if not old_name:
+                    self._send_json({"error": "Missing old_name"}, 400)
+                    return
+                updated = 0
+                for p in list_projects():
+                    if (p.get("folder") or "").strip() == old_name:
+                        p["folder"] = new_name
+                        save_project(p)
+                        updated += 1
+                self._send_json({"updated": updated, "old_name": old_name, "new_name": new_name})
+                return
+
             if path == "/api/import-existing":
                 src_dir = (body.get("source_dir") or "").strip() or None
                 res = import_existing_library(source_dir=src_dir, overwrite=bool(body.get("overwrite", False)))
@@ -1067,11 +1090,37 @@ class StudioHandler(BaseHTTPRequestHandler):
                     self._send_json({"project": proj, "analysis": analysis})
                     return
 
+                if len(parts) == 4 and parts[3] == "upload_audio":
+                    import base64
+
+                    data_url = (body.get("data_url") or "").strip()
+                    filename = (body.get("filename") or "bgm.m4a").strip()
+                    if "," not in data_url:
+                        self._send_json({"error": "Invalid audio data_url"}, 400)
+                        return
+                    raw_bytes = base64.b64decode(data_url.split(",", 1)[1])
+                    ext = Path(filename).suffix.lower()
+                    if ext not in (".m4a", ".mp3", ".wav", ".aac", ".ogg", ".flac", ".mp4"):
+                        ext = ".m4a"
+                    pdir = project_dir(pid)
+                    pdir.mkdir(parents=True, exist_ok=True)
+                    dest = pdir / f"source_audio{ext}"
+                    dest.write_bytes(raw_bytes)
+                    proj["source"]["audio_path"] = str(dest.resolve())
+                    proj["theme_3ds"]["bgm_enabled"] = True
+                    proj["theme_3ds"]["reuse_existing_bgm"] = False
+                    proj["theme_psv"]["bgm_enabled"] = True
+                    proj["theme_psv"]["reuse_existing_bgm"] = False
+                    save_project(proj)
+                    self._send_json({"project": proj, "audio_path": str(dest.resolve())})
+                    return
+
                 if len(parts) == 4 and parts[3] == "upload_portrait":
                     import base64
 
                     data_url = (body.get("data_url") or "").strip()
                     filename = (body.get("filename") or "portrait.png").strip()
+                    slot = (body.get("slot") or "portrait").strip().lower()
                     hinge = max(32, min(110, int(body.get("hinge_gap_px") or proj["theme_3ds"].get("hinge_gap_px") or 66)))
                     if "," not in data_url:
                         self._send_json({"error": "Invalid image data_url"}, 400)
@@ -1082,6 +1131,15 @@ class StudioHandler(BaseHTTPRequestHandler):
                         ext = ".png"
                     pdir = project_dir(pid)
                     pdir.mkdir(parents=True, exist_ok=True)
+                    if slot == "bottom":
+                        dest = pdir / f"source_bottom{ext}"
+                        dest.write_bytes(raw_bytes)
+                        proj["theme_3ds"]["bottom_image_override"] = str(dest.resolve())
+                        proj["theme_3ds"]["bottom_mode"] = "single"
+                        proj["theme_3ds"]["preview_dirty"] = True
+                        save_project(proj)
+                        self._send_json({"project": proj, "analysis": {"label": f"已单独替换下屏静图：{filename}"}})
+                        return
                     dest = pdir / f"source_full{ext}"
                     dest.write_bytes(raw_bytes)
                     with Image.open(dest) as f_im:
@@ -1090,13 +1148,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                     proj["source"]["width"] = analysis["width"]
                     proj["source"]["height"] = analysis["height"]
                     proj["source"]["is_portrait"] = analysis["recommended_mode"] == "portrait_hinge"
-                    proj["theme_3ds"]["top_image_override"] = str(dest)
+                    proj["theme_3ds"]["top_image_override"] = str(dest.resolve())
                     proj["theme_3ds"]["bottom_image_override"] = ""
                     proj["theme_3ds"]["mode"] = analysis["recommended_mode"]
                     proj["theme_3ds"]["hinge_gap_px"] = hinge
                     proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
                     proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
                     proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
+                    proj["theme_3ds"]["preview_dirty"] = True
                     save_project(proj)
                     self._send_json({"project": proj, "analysis": analysis})
                     return
