@@ -20,7 +20,6 @@
     hwZoomLevel: 1,        // 0=large(4x2), 1=classic(5x3), 2=small(6x4)
     hwAutoScrollTimer: null,
     hwAutoScrollDir: 1,
-    hwToastTimer: null,
   };
 
   // Authentic official 3DS / 2DS family shell colorways (stylized non-photorealistic palettes)
@@ -1633,15 +1632,6 @@
       },
     ];
 
-    function show3dsToast(msg) {
-      const el = $("hud-3ds-toast");
-      if (!el) return;
-      el.textContent = msg;
-      el.classList.add("show");
-      if (state.hwToastTimer) clearTimeout(state.hwToastTimer);
-      state.hwToastTimer = setTimeout(() => el.classList.remove("show"), 1400);
-    }
-
     function gridShape() {
       if (state.hwZoomLevel === 0) return { cols: 4, rows: 2, cls: "zoom-large", label: "2×4 大图标" };
       if (state.hwZoomLevel === 2) return { cols: 6, rows: 4, cls: "zoom-small", label: "4×6 小图标" };
@@ -1764,10 +1754,8 @@
     function toggleAutoScroll() {
       if (state.hwAutoScrollTimer) {
         stopAutoScroll();
-        show3dsToast("START：已停止自动慢滚");
         return;
       }
-      show3dsToast("START：SlowScroll 自动慢滚演示中");
       state.hwAutoScrollTimer = setInterval(() => {
         state.hwScrollPct += state.hwAutoScrollDir * 4;
         if (state.hwScrollPct >= 100) { state.hwScrollPct = 100; state.hwAutoScrollDir = -1; }
@@ -1783,8 +1771,6 @@
       const nextId = pool[(curIdx + 1) % pool.length];
       apply3dsShellTheme(nextId, true);
       render3dsShellDropdown();
-      const preset = SHELL_3DS_PRESETS.find((x) => x.id === nextId);
-      show3dsToast(`SELECT：${preset ? preset.name : nextId}`);
     }
 
     if ($("hw-left")) $("hw-left").onclick = () => { stopAutoScroll(); move3dsCursor(-1, 0); };
@@ -1809,16 +1795,13 @@
     if ($("hw-x")) {
       $("hw-x").onclick = () => {
         state.hwBannerMode = (state.hwBannerMode + 1) % 5;
-        const labels = ["自动（随图标方/宽）", "宽幅游戏 Logo", "方形系统 Logo", "文件夹 Logo", "隐藏上屏 Logo"];
         updateTopBannerOcclusion();
-        show3dsToast(`X：${labels[state.hwBannerMode]}`);
       };
     }
     if ($("hw-y")) {
       $("hw-y").onclick = () => {
         state.hwZoomLevel = (state.hwZoomLevel + 1) % 3;
         window.render3dsInteractiveGrid();
-        show3dsToast(`Y：图标缩放 → ${gridShape().label}`);
       };
     }
     if ($("hw-a")) {
@@ -1828,8 +1811,6 @@
           pill.classList.add("flash");
           setTimeout(() => pill.classList.remove("flash"), 280);
         }
-        const app = HW_APPS[state.hwCursor];
-        show3dsToast(app ? `A：打开「${app.name}」` : "A：当前为空槽");
       };
     }
     if ($("hw-b")) {
@@ -1846,10 +1827,7 @@
     if ($("hw-cstick")) {
       $("hw-cstick").onclick = () => {
         const topScr = document.querySelector(".n3ds-screen-top");
-        if (topScr) {
-          const on = topScr.classList.toggle("parallax-shift");
-          show3dsToast(on ? "C摇杆：3D 视差偏移 ON" : "C摇杆：3D 视差偏移 OFF");
-        }
+        if (topScr) topScr.classList.toggle("parallax-shift");
       };
     }
     if ($("hw-home")) {
@@ -1859,7 +1837,6 @@
           chk.checked = !chk.checked;
           apply3dsFilterClasses();
           savePrefsToDisk({ show_hud_3ds: chk.checked });
-          show3dsToast(chk.checked ? "HOME：实机 HUD 遮罩 ON" : "HOME：实机 HUD 遮罩 OFF");
         }
       };
     }

@@ -1023,27 +1023,6 @@ html, body {
   0%, 100% { transform: translateY(2px) rotateY(-12deg) rotateX(4deg); }
   50% { transform: translateY(-6px) rotateY(12deg) rotateX(-3deg); }
 }
-.hud-3ds-toast {
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
-  padding: 2px 9px;
-  border-radius: 999px;
-  background: rgba(12, 18, 32, 0.84);
-  border: 1px solid rgba(114, 240, 224, 0.72);
-  color: #e9fffc;
-  font-size: 9px;
-  font-weight: 700;
-  white-space: nowrap;
-  z-index: 8;
-  opacity: 0;
-  transition: opacity 0.2s;
-  pointer-events: none;
-}
-.hud-3ds-toast.show {
-  opacity: 1;
-}
 .scrub-video {
   position: absolute;
   inset: 0;
