@@ -155,7 +155,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if cache_sec > 0:
             self.send_header("Cache-Control", f"public, max-age={cache_sec}")
         else:
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
         self.end_headers()
         self.wfile.write(data)
 

@@ -220,10 +220,45 @@
     const grid = $("filmstrip-grid");
     const strip = p.source?.filmstrip || [];
     if (!strip.length) {
-      $("filmstrip-summary").textContent = p.source?.video_path
-        ? "已关联本地视频，点上方「解析片源 & 自动选帧」生成 24 帧胶片"
-        : "粘贴 YouTube 链接或本地视频路径后开始";
-      grid.innerHTML = "";
+      const has3ds = !!p.build?.preview_3ds_path;
+      const hasPsv = !!p.build?.dir_psv_path;
+      const hasVid = !!p.source?.video_path;
+      $("filmstrip-summary").textContent = hasVid
+        ? "已关联本地视频，可点上方「解析片源 & 自动选帧」抽 24 帧，或直接点下方卡片进 3DS / PSV 工位"
+        : has3ds || hasPsv
+        ? "已有成品主题，点击下方预览卡片直接进入 3DS / PSV 工位精调或安检"
+        : "粘贴 YouTube / B站链接或本地视频路径后开始";
+      if (has3ds || hasPsv) {
+        grid.innerHTML = `
+          ${has3ds ? `
+          <div class="film-card" style="cursor:pointer;" id="card-jump-3ds">
+            <div class="film-thumb-wrap" style="aspect-ratio:4/3; background:#141820;">
+              <img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds&ts=${Date.now()}" style="object-fit:contain;" alt="3DS Preview" />
+              <span class="film-time-badge">3DS 成品</span>
+            </div>
+            <div class="film-actions">
+              <span style="font-size:11px; font-weight:600;">3DS 双屏工位</span>
+              <button class="aqua-btn aqua-btn-small aqua-btn-primary">进入</button>
+            </div>
+          </div>` : ""}
+          ${hasPsv ? `
+          <div class="film-card" style="cursor:pointer;" id="card-jump-psv">
+            <div class="film-thumb-wrap" style="background:#141820;">
+              <img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_p1&ts=${Date.now()}" alt="PSV Preview" />
+              <span class="film-time-badge">PSV ${(p.theme_psv?.pages || []).length || 7}页</span>
+            </div>
+            <div class="film-actions">
+              <span style="font-size:11px; font-weight:600;">PSV 动态壁纸</span>
+              <button class="aqua-btn aqua-btn-small aqua-btn-primary">进入</button>
+            </div>
+          </div>` : ""}`;
+        const j3 = $("card-jump-3ds");
+        if (j3) j3.onclick = () => switchTab("3ds");
+        const jp = $("card-jump-psv");
+        if (jp) jp.onclick = () => switchTab("psv");
+      } else {
+        grid.innerHTML = "";
+      }
       return;
     }
     const flashCnt = strip.filter((f) => f.is_flash).length;
