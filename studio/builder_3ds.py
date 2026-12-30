@@ -151,6 +151,143 @@ def fit_with_transform(
     return canvas
 
 
+def compose_portrait_hinge_pair(
+    src_im: Image.Image,
+    hinge_gap_px: int = 66,
+    offset_x: float = 0.0,
+    offset_y: float = 0.0,
+    zoom: float = 1.0,
+    accent_rgb: Tuple[int, int, int] = (38, 247, 217),
+    dark_rgb: Tuple[int, int, int] = (12, 10, 28),
+) -> Tuple[Image.Image, Image.Image]:
+    """Compose an unbroken continuous dual-screen 3DS Portrait Hinge pair (top 412x240, bottom 320x240)
+    from ONE uncut vertical artwork without breaking top-bottom continuity across the physical hinge gap.
+    """
+    src = src_im.convert("RGB")
+    hinge = max(32, min(110, int(hinge_gap_px or 66)))
+    total_h = 240 + hinge + 240
+    ox = max(-100.0, min(100.0, float(offset_x or 0.0)))
+    oy = max(-100.0, min(100.0, float(offset_y or 0.0)))
+    zm = max(1.0, min(2.5, float(zoom or 1.0)))
+
+    # Keep true aspect ratio spanning both screens + physical hinge gap; fill at least 320px width or total_h height
+    base_scale = max(total_h / max(1, src.height), 320.0 / max(1, src.width))
+    # If very wide (landscape dropped into portrait_hinge), still cover full 400 x total_h cleanly
+    if src.width / max(1, src.height) > 0.88:
+        base_scale = max(base_scale, 400.0 / max(1, src.width))
+    s = base_scale * zm
+    sw = max(1, int(round(src.width * s)))
+    sh = max(1, int(round(src.height * s)))
+    scaled = src.resize((sw, sh), Image.Resampling.LANCZOS)
+
+    # Full unified 400 x total_h canvas so top (0..240) & bottom (240+hinge..480+hinge) share 100% locked coordinates
+    canvas_w = 412
+    ex = max(0.0, (sw - 400) / 2.0)
+    ey = max(0.0, (sh - total_h) / 2.0)
+    dx = int(round((ox / 100.0) * max(ex, 400 * 0.35)))
+    dy = int(round((oy / 100.0) * max(ey, total_h * 0.35)))
+
+    # Center horizontally on top screen's visible 400px center (x=200), so bottom 320px is exact columns [40..360]
+    px = int(round((400 - sw) / 2.0)) + dx
+    py = int(round((total_h - sh) / 2.0)) + dy
+
+    # Soft darkened ambient blur backdrop for any wing/edge margin
+    bg = ImageOps.fit(src, (canvas_w, total_h), method=Image.Resampling.BILINEAR)
+    bg = bg.filter(ImageFilter.GaussianBlur(radius=16))
+    bg_arr = np.asarray(bg, dtype=np.float32) * 0.52 + np.array(dark_rgb, dtype=np.float32) * 0.48
+    full_canvas = Image.fromarray(np.clip(bg_arr, 0, 255).astype(np.uint8), "RGB")
+    full_canvas.paste(scaled, (px, py))
+
+    # Subtle accent hairlines only when portrait artwork is narrower than 400px
+    if px > 0 and px + sw < 400:
+        dr = ImageDraw.Draw(full_canvas)
+        dr.line([(px - 1, 0), (px - 1, total_h - 1)], fill=accent_rgb)
+        dr.line([(min(canvas_w - 1, px + sw), 0), (min(canvas_w - 1, px + sw), total_h - 1)], fill=accent_rgb)
+
+    top_412 = full_canvas.crop((0, 0, 412, 240))
+    # Exact horizontally aligned center 320px window [40..360] below the physical hinge gap!
+    bot_320 = full_canvas.crop((40, 240 + hinge, 360, 480 + hinge))
+    return top_412, bot_320
+
+
+def analyze_image_framing(src_im: Image.Image, hinge_gap_px: int = 66) -> Dict[str, Any]:
+    """Lightweight computer-vision aspect & hinge-avoidance framing analyzer (zero external AI)."""
+    im = src_im.convert("RGB")
+    w, h = im.size
+    aspect = h / max(1, w)
+    if aspect >= 1.08:
+        rec_mode = "portrait_hinge"
+        kind_label = "竖屏连续长图（保持上下一体跨转轴）"
+    elif (w / max(1, h)) >= 2.15:
+        rec_mode = "slowscroll"
+        kind_label = "超宽全景图（1008×240 慢滚）"
+    else:
+        rec_mode = "slowscroll"
+        kind_label = "常规横屏图（可慢滚或独立上下屏）"
+
+    if rec_mode != "portrait_hinge":
+        return {
+            "width": w,
+            "height": h,
+            "aspect_h_over_w": round(aspect, 3),
+            "recommended_mode": rec_mode,
+            "label": kind_label,
+            "recommended_offset_x": 0.0,
+            "recommended_offset_y": 0.0,
+            "recommended_zoom": 1.0,
+        }
+
+    # Compute row-wise edge/detail energy (high around eyes/face/linework) at working scale
+    hinge = max(32, min(110, int(hinge_gap_px or 66)))
+    total_h = 240 + hinge + 240
+    scale = max(total_h / max(1, h), 320.0 / max(1, w))
+    sw = max(32, int(round(w * scale)))
+    sh = max(64, int(round(h * scale)))
+    gray = np.asarray(im.resize((sw, sh), Image.Resampling.BILINEAR).convert("L"), dtype=np.float32)
+    gx = np.abs(np.diff(gray, axis=1, prepend=gray[:, :1]))
+    gy = np.abs(np.diff(gray, axis=0, prepend=gray[:1, :]))
+    energy = gx + gy
+    # Focus on central 70% horizontally where main character sits
+    c0, c1 = int(sw * 0.15), max(int(sw * 0.85), int(sw * 0.15) + 1)
+    row_e = energy[:, c0:c1].mean(axis=1)
+
+    ey = max(0.0, (sh - total_h) / 2.0)
+    span_y = max(ey, total_h * 0.35)
+    best_oy = 0.0
+    best_score = -1e9
+    for oy in range(-45, 46, 3):
+        dy = int(round((oy / 100.0) * span_y))
+        py = int(round((total_h - sh) / 2.0)) + dy
+        # Map canvas y -> source scaled row index r = y - py
+        def band_energy(y0: int, y1: int) -> Tuple[float, float]:
+            r0 = max(0, y0 - py)
+            r1 = min(sh, y1 - py)
+            cov = max(0, r1 - r0) / max(1, y1 - y0)
+            val = float(row_e[r0:r1].mean()) if r1 > r0 else 0.0
+            return val, cov
+
+        top_e, top_cov = band_energy(24, 216)
+        hinge_e, _ = band_energy(240, 240 + hinge)
+        bot_e, bot_cov = band_energy(240 + hinge + 12, 480 + hinge - 12)
+        # Prefer full coverage (no blank margins), strong detail in top+bottom, minimal detail cut by hinge!
+        margin_pen = (2.0 - top_cov - bot_cov) * 80.0
+        score = (top_e * 1.25 + bot_e * 0.65) - hinge_e * 1.35 - margin_pen - abs(oy) * 0.06
+        if score > best_score:
+            best_score = score
+            best_oy = float(oy)
+
+    return {
+        "width": w,
+        "height": h,
+        "aspect_h_over_w": round(aspect, 3),
+        "recommended_mode": "portrait_hinge",
+        "label": f"{kind_label} · 已自动避开 {hinge}px 转轴区",
+        "recommended_offset_x": 0.0,
+        "recommended_offset_y": best_oy,
+        "recommended_zoom": 1.0,
+    }
+
+
 def compose_slowscroll_panorama(
     frames_rgb: List[Image.Image],
     style: str = "triptych",
@@ -480,28 +617,15 @@ def build_3ds_theme(
     bot_zm = float(cfg.get("bottom_zoom", 1.0) or 1.0)
 
     if mode == "portrait_hinge":
-        # Continuous dual-screen vertical portrait with physical hinge gap & X/Y/Zoom framing
-        total_h = 240 + hinge_gap + 240
+        # Continuous dual-screen vertical portrait with physical hinge gap & unified X/Y/Zoom framing
         if top_src_path != bot_src_path and top_src_path.name == "top.png":
-            # Existing built top/bottom split textures: transform each directly
-            top_412 = fit_with_transform(top_im_raw, 412, 240, top_ox, top_oy, top_zm, dark_rgb)
-            bot_320 = fit_with_transform(bot_im_raw, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb)
+            # Fallback if only pre-sliced top+bottom exist: stitch vertically first so continuity is preserved!
+            stitched = Image.new("RGB", (400, 480), dark_rgb)
+            stitched.paste(ImageOps.fit(top_im_raw, (400, 240), method=Image.Resampling.LANCZOS), (0, 0))
+            stitched.paste(ImageOps.fit(bot_im_raw, (320, 240), method=Image.Resampling.LANCZOS), (40, 240))
+            top_412, bot_320 = compose_portrait_hinge_pair(stitched, hinge_gap, top_ox, top_oy, top_zm, accent_rgb, dark_rgb)
         else:
-            src_p = top_im_raw
-            scale = total_h / max(1, src_p.height)
-            new_w = max(220, min(400, int(round(src_p.width * scale))))
-            framed = fit_with_transform(src_p, new_w, total_h, top_ox, top_oy, top_zm, dark_rgb)
-            top_core = framed.crop((0, 0, new_w, 240))
-            bot_core = framed.crop((0, 240 + hinge_gap, new_w, total_h))
-
-            top_412 = _make_ambient_wings(src_p, top_core, 412, accent_rgb, dark_rgb)
-            if bot_core.width >= 320:
-                bx = (bot_core.width - 320) // 2
-                bot_320 = bot_core.crop((bx, 0, bx + 320, 240))
-            else:
-                bot_320 = _make_ambient_wings(src_p, bot_core, 320, accent_rgb, dark_rgb)
-            if bot_ox != 0.0 or bot_oy != 0.0 or bot_zm != 1.0:
-                bot_320 = fit_with_transform(bot_320, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb)
+            top_412, bot_320 = compose_portrait_hinge_pair(top_im_raw, hinge_gap, top_ox, top_oy, top_zm, accent_rgb, dark_rgb)
             bot_320 = _veil_bottom(bot_320, dark_rgb, accent_rgb, alpha=0.14)
         top_tex = _pad_pow2(top_412, 512, 256)
         bot_tex = _pad_pow2(bot_320, 512, 256)

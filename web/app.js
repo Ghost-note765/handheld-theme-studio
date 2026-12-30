@@ -27,50 +27,52 @@
     },
   };
 
-  // Authentic official 3DS / 2DS family shell colorways (stylized non-photorealistic palettes)
+  // Authentic official 3DS / 2DS family shell colorways + real-world millimeter-derived physical hinge gap (in 3DS pixels, where screen height = 240px)
+  // Old 3DS Small: 15.5mm / 0.192mm/px = 81px | New 3DS Small: 16.5mm / 0.211mm/px = 78px
+  // Old 3DS LL: 18.5mm / 0.2655mm/px = 70px | New 3DS LL: 17.5mm / 0.2655mm/px = 66px | New 2DS LL: 16.0mm / 0.2655mm/px = 60px
   const SHELL_3DS_PRESETS = [
     // New 3DS / New 3DS LL (SFC colored ABXY + C-stick)
-    { id: "n3dsll_pearl_white", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 珍珠白", family: "new3ds",
+    { id: "n3dsll_pearl_white", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 珍珠白", family: "new3ds", hingePx: 66, hingeMm: "17.5mm", modelTag: "NEW 3DS LL",
       vars: { "--ds-body-top": "#fbfcfe", "--ds-body-bot": "#edf1f7", "--ds-border": "#9fa9bb", "--ds-bezel": "#20242e", "--ds-bezel-accent": "#3b4254", "--ds-hinge-a": "#e4e9f2", "--ds-hinge-b": "#c8d1e0", "--ds-pad": "#e3e8f0", "--ds-pad-border": "#aeb8ca", "--ds-btn": "#eef2f8", "--ds-text": "#586378" } },
-    { id: "n3dsll_metallic_black", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 金属黑", family: "new3ds",
+    { id: "n3dsll_metallic_black", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 金属黑", family: "new3ds", hingePx: 66, hingeMm: "17.5mm", modelTag: "NEW 3DS LL",
       vars: { "--ds-body-top": "#343946", "--ds-body-bot": "#21252f", "--ds-border": "#586174", "--ds-inner-stroke": "rgba(255,255,255,0.22)", "--ds-bezel": "#111319", "--ds-bezel-accent": "#343b4c", "--ds-hinge-a": "#2c313d", "--ds-hinge-b": "#1a1d26", "--ds-pad": "#414858", "--ds-pad-border": "#606a80", "--ds-btn": "#3a404f", "--ds-text": "#c4cde0" } },
-    { id: "n3dsll_metallic_blue", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 金属蓝", family: "new3ds",
+    { id: "n3dsll_metallic_blue", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 金属蓝", family: "new3ds", hingePx: 66, hingeMm: "17.5mm", modelTag: "NEW 3DS LL",
       vars: { "--ds-body-top": "#3368b8", "--ds-body-bot": "#1f4788", "--ds-border": "#6fa0e8", "--ds-inner-stroke": "rgba(255,255,255,0.35)", "--ds-bezel": "#141a28", "--ds-bezel-accent": "#2d4470", "--ds-hinge-a": "#2d5ea6", "--ds-hinge-b": "#1b3d75", "--ds-pad": "#3a70c2", "--ds-pad-border": "#75a6ec", "--ds-btn": "#2b5ba4", "--ds-text": "#dceaff" } },
-    { id: "n3dsll_metallic_red", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 金属红", family: "new3ds",
+    { id: "n3dsll_metallic_red", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 金属红", family: "new3ds", hingePx: 66, hingeMm: "17.5mm", modelTag: "NEW 3DS LL",
       vars: { "--ds-body-top": "#c83b4a", "--ds-body-bot": "#962432", "--ds-border": "#eb7d89", "--ds-inner-stroke": "rgba(255,255,255,0.32)", "--ds-bezel": "#1c1418", "--ds-bezel-accent": "#522830", "--ds-hinge-a": "#b63240", "--ds-hinge-b": "#841f2b", "--ds-pad": "#cf4a58", "--ds-pad-border": "#f08c96", "--ds-btn": "#aa2d3a", "--ds-text": "#ffe5e8" } },
-    { id: "n3dsll_lime_black", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 青柠黑", family: "new3ds",
+    { id: "n3dsll_lime_black", group: "New 3DS / New 3DS LL", name: "New 3DS LL · 青柠黑", family: "new3ds", hingePx: 66, hingeMm: "17.5mm", modelTag: "NEW 3DS LL",
       vars: { "--ds-body-top": "#98df54", "--ds-body-bot": "#72bf38", "--ds-border": "#4a8522", "--ds-bezel": "#1a1e24", "--ds-bezel-accent": "#343b44", "--ds-hinge-a": "#86d046", "--ds-hinge-b": "#61aa2b", "--ds-pad": "#303640", "--ds-pad-border": "#4e5664", "--ds-btn": "#2b303a", "--ds-text": "#234212" } },
-    { id: "n3ds_white", group: "New 3DS / New 3DS LL", name: "New 3DS 小三 · 经典白", family: "new3ds",
+    { id: "n3ds_white", group: "New 3DS / New 3DS LL", name: "New 3DS 小三 · 经典白", family: "new3ds", hingePx: 78, hingeMm: "16.5mm", modelTag: "NEW 3DS",
       vars: { "--ds-body-top": "#ffffff", "--ds-body-bot": "#f2f4f8", "--ds-border": "#b6bfce", "--ds-bezel": "#e8ecf3", "--ds-bezel-accent": "#c8d0de", "--ds-hinge-a": "#eceff5", "--ds-hinge-b": "#d4dbe7", "--ds-pad": "#e6eaf2", "--ds-pad-border": "#b8c1d1", "--ds-btn": "#f5f7fb", "--ds-text": "#5e687c" } },
 
     // Old 3DS LL
-    { id: "o3dsll_white", group: "Old 3DS LL", name: "Old 3DS LL · 纯白", family: "oldll",
+    { id: "o3dsll_white", group: "Old 3DS LL", name: "Old 3DS LL · 纯白", family: "oldll", hingePx: 70, hingeMm: "18.5mm", modelTag: "OLD 3DS LL",
       vars: { "--ds-body-top": "#fdfeff", "--ds-body-bot": "#eff2f7", "--ds-border": "#aab3c2", "--ds-bezel": "#e7ebf2", "--ds-bezel-accent": "#c6cedc", "--ds-hinge-a": "#eaedf4", "--ds-hinge-b": "#cfd6e4", "--ds-pad": "#e2e6ee", "--ds-pad-border": "#aeb7c8", "--ds-btn": "#f0f3f8", "--ds-text": "#596375" } },
-    { id: "o3dsll_silver_black", group: "Old 3DS LL", name: "Old 3DS LL · 银黑", family: "oldll",
+    { id: "o3dsll_silver_black", group: "Old 3DS LL", name: "Old 3DS LL · 银黑", family: "oldll", hingePx: 70, hingeMm: "18.5mm", modelTag: "OLD 3DS LL",
       vars: { "--ds-body-top": "#d8dee8", "--ds-body-bot": "#bcc5d4", "--ds-border": "#8893a6", "--ds-bezel": "#1d2028", "--ds-bezel-accent": "#394050", "--ds-hinge-a": "#ccd3df", "--ds-hinge-b": "#a8b2c4", "--ds-pad": "#303542", "--ds-pad-border": "#50586c", "--ds-btn": "#2b303c", "--ds-text": "#3f4858" } },
-    { id: "o3dsll_pink_white", group: "Old 3DS LL", name: "Old 3DS LL · 粉白", family: "oldll",
+    { id: "o3dsll_pink_white", group: "Old 3DS LL", name: "Old 3DS LL · 粉白", family: "oldll", hingePx: 70, hingeMm: "18.5mm", modelTag: "OLD 3DS LL",
       vars: { "--ds-body-top": "#ffd6e8", "--ds-body-bot": "#f7b9d4", "--ds-border": "#dc89ae", "--ds-bezel": "#fff6fa", "--ds-bezel-accent": "#ebb8cf", "--ds-hinge-a": "#fac6dc", "--ds-hinge-b": "#e8a4c2", "--ds-pad": "#fff0f7", "--ds-pad-border": "#e09ebc", "--ds-btn": "#fff5fa", "--ds-text": "#854564" } },
-    { id: "o3dsll_mint_white", group: "Old 3DS LL", name: "Old 3DS LL · 薄荷白", family: "oldll",
+    { id: "o3dsll_mint_white", group: "Old 3DS LL", name: "Old 3DS LL · 薄荷白", family: "oldll", hingePx: 70, hingeMm: "18.5mm", modelTag: "OLD 3DS LL",
       vars: { "--ds-body-top": "#cef5e8", "--ds-body-bot": "#a6e6d3", "--ds-border": "#68bfa6", "--ds-bezel": "#f5fffb", "--ds-bezel-accent": "#9edcc9", "--ds-hinge-a": "#bceee0", "--ds-hinge-b": "#8ed8c2", "--ds-pad": "#ecfcf6", "--ds-pad-border": "#7ac9b2", "--ds-btn": "#f2fdf9", "--ds-text": "#2f6e5c" } },
 
     // Old 3DS Small
-    { id: "o3ds_misty_pink", group: "Old 3DS 小三", name: "Old 3DS 小三 · 迷雾粉", family: "oldsmall",
+    { id: "o3ds_misty_pink", group: "Old 3DS 小三", name: "Old 3DS 小三 · 迷雾粉", family: "oldsmall", hingePx: 81, hingeMm: "15.5mm", modelTag: "OLD 3DS",
       vars: { "--ds-body-top": "#f8bfd4", "--ds-body-bot": "#ea9cb9", "--ds-border": "#cc7697", "--ds-bezel": "#211c22", "--ds-bezel-accent": "#523a46", "--ds-hinge-a": "#f2aec8", "--ds-hinge-b": "#dc88a8", "--ds-pad": "#f5d3e0", "--ds-pad-border": "#ce7f9e", "--ds-btn": "#f9dce7", "--ds-text": "#753852" } },
-    { id: "o3ds_aqua_blue", group: "Old 3DS 小三", name: "Old 3DS 小三 · 水蓝", family: "oldsmall",
+    { id: "o3ds_aqua_blue", group: "Old 3DS 小三", name: "Old 3DS 小三 · 水蓝", family: "oldsmall", hingePx: 81, hingeMm: "15.5mm", modelTag: "OLD 3DS",
       vars: { "--ds-body-top": "#52bfd9", "--ds-body-bot": "#2d9ab8", "--ds-border": "#88d9ec", "--ds-bezel": "#182026", "--ds-bezel-accent": "#2d5260", "--ds-hinge-a": "#42b0cc", "--ds-hinge-b": "#2588a4", "--ds-pad": "#74d0e6", "--ds-pad-border": "#a4e4f2", "--ds-btn": "#62c6de", "--ds-text": "#e6fbff" } },
-    { id: "o3ds_cosmo_black", group: "Old 3DS 小三", name: "Old 3DS 小三 · 宇宙黑", family: "oldsmall",
+    { id: "o3ds_cosmo_black", group: "Old 3DS 小三", name: "Old 3DS 小三 · 宇宙黑", family: "oldsmall", hingePx: 81, hingeMm: "15.5mm", modelTag: "OLD 3DS",
       vars: { "--ds-body-top": "#2a2f3a", "--ds-body-bot": "#191d24", "--ds-border": "#50596c", "--ds-inner-stroke": "rgba(255,255,255,0.2)", "--ds-bezel": "#0e1015", "--ds-bezel-accent": "#2f3544", "--ds-hinge-a": "#232833", "--ds-hinge-b": "#14171e", "--ds-pad": "#383f4e", "--ds-pad-border": "#586278", "--ds-btn": "#323846", "--ds-text": "#bac4d8" } },
-    { id: "o3ds_ice_white", group: "Old 3DS 小三", name: "Old 3DS 小三 · 冰雪白", family: "oldsmall",
+    { id: "o3ds_ice_white", group: "Old 3DS 小三", name: "Old 3DS 小三 · 冰雪白", family: "oldsmall", hingePx: 81, hingeMm: "15.5mm", modelTag: "OLD 3DS",
       vars: { "--ds-body-top": "#f7fafe", "--ds-body-bot": "#e4ecf5", "--ds-border": "#9cb0c8", "--ds-bezel": "#1c2028", "--ds-bezel-accent": "#3b4556", "--ds-hinge-a": "#e6eef7", "--ds-hinge-b": "#cad7e6", "--ds-pad": "#e4ecf4", "--ds-pad-border": "#a2b4ca", "--ds-btn": "#eef4fa", "--ds-text": "#4c5f78" } },
-    { id: "o3ds_cobalt_blue", group: "Old 3DS 小三", name: "Old 3DS 小三 · 钴蓝", family: "oldsmall",
+    { id: "o3ds_cobalt_blue", group: "Old 3DS 小三", name: "Old 3DS 小三 · 钴蓝", family: "oldsmall", hingePx: 81, hingeMm: "15.5mm", modelTag: "OLD 3DS",
       vars: { "--ds-body-top": "#2b5cc2", "--ds-body-bot": "#1c4194", "--ds-border": "#6a96eb", "--ds-bezel": "#121826", "--ds-bezel-accent": "#283e6e", "--ds-hinge-a": "#2452b2", "--ds-hinge-b": "#173780", "--ds-pad": "#3b6cd0", "--ds-pad-border": "#7aa4f0", "--ds-btn": "#2e5ec0", "--ds-text": "#e2ecff" } },
 
     // New 2DS LL
-    { id: "n2dsll_white_orange", group: "New 2DS LL", name: "New 2DS LL · 白橘", family: "2ds",
+    { id: "n2dsll_white_orange", group: "New 2DS LL", name: "New 2DS LL · 白橘", family: "2ds", hingePx: 60, hingeMm: "16.0mm", modelTag: "NEW 2DS LL",
       vars: { "--ds-body-top": "#fbfcfe", "--ds-body-bot": "#eef1f6", "--ds-border": "#f28c38", "--ds-bezel": "#222630", "--ds-bezel-accent": "#f28c38", "--ds-hinge-a": "#f6a25a", "--ds-hinge-b": "#e57824", "--ds-pad": "#f59e52", "--ds-pad-border": "#d66c1a", "--ds-btn": "#f59e52", "--ds-text": "#a64c0c" } },
-    { id: "n2dsll_black_turquoise", group: "New 2DS LL", name: "New 2DS LL · 黑松石蓝", family: "2ds",
+    { id: "n2dsll_black_turquoise", group: "New 2DS LL", name: "New 2DS LL · 黑松石蓝", family: "2ds", hingePx: 60, hingeMm: "16.0mm", modelTag: "NEW 2DS LL",
       vars: { "--ds-body-top": "#2b303c", "--ds-body-bot": "#1c2028", "--ds-border": "#28d4c8", "--ds-inner-stroke": "rgba(255,255,255,0.18)", "--ds-bezel": "#12151c", "--ds-bezel-accent": "#28d4c8", "--ds-hinge-a": "#27c2b8", "--ds-hinge-b": "#1b968e", "--ds-pad": "#26cfc3", "--ds-pad-border": "#19988f", "--ds-btn": "#26cfc3", "--ds-text": "#98f4ec" } },
-    { id: "n2dsll_white_lavender", group: "New 2DS LL", name: "New 2DS LL · 白薰衣草紫", family: "2ds",
+    { id: "n2dsll_white_lavender", group: "New 2DS LL", name: "New 2DS LL · 白薰衣草紫", family: "2ds", hingePx: 60, hingeMm: "16.0mm", modelTag: "NEW 2DS LL",
       vars: { "--ds-body-top": "#fcfaff", "--ds-body-bot": "#efeaf8", "--ds-border": "#a48ce0", "--ds-bezel": "#242030", "--ds-bezel-accent": "#a48ce0", "--ds-hinge-a": "#c2b0ee", "--ds-hinge-b": "#9d84dc", "--ds-pad": "#cab9f2", "--ds-pad-border": "#8e74cf", "--ds-btn": "#cab9f2", "--ds-text": "#5c4596" } },
   ];
 
@@ -258,6 +260,25 @@
       el.style.removeProperty("--ds-inner-stroke");
       Object.entries(preset.vars).forEach(([k, v]) => el.style.setProperty(k, v));
     });
+
+    // Update physical hinge height to match this exact console's real millimeter screen-to-hinge ratio!
+    const hPx = preset.hingePx || 66;
+    if (persist) {
+      if ($("sld-3ds-hinge")) $("sld-3ds-hinge").value = String(hPx);
+      if ($("lbl-3ds-hinge")) $("lbl-3ds-hinge").textContent = `${hPx}px (${preset.hingeMm || ""})`;
+    }
+    applyPhysicalHingeHeight(Number($("sld-3ds-hinge")?.value || hPx), preset);
+  }
+
+  function applyPhysicalHingeHeight(hingePx, presetObj) {
+    const preset = presetObj || SHELL_3DS_PRESETS.find((x) => x.id === state.shellId) || SHELL_3DS_PRESETS[0];
+    const h = Math.max(36, Math.min(104, Number(hingePx || preset.hingePx || 66)));
+    // Rendered screen height = 172.8px for 240 3DS px (0.72 CSS px / 3DS px); fixed bezel+border overhead = 26px
+    const barH = Math.max(12, Math.round(h * 0.72 - 26));
+    if ($("n3ds-hinge-bar")) $("n3ds-hinge-bar").style.height = `${barH}px`;
+    const ht = $("n3ds-hinge-text");
+    if (ht) ht.textContent = `${preset.modelTag || "3DS"} · HINGE ${h}px (${preset.hingeMm || ""})`;
+    if ($("lbl-3ds-hinge")) $("lbl-3ds-hinge").textContent = `${h}px (${preset.hingeMm || ""})`;
   }
 
   // Zero-flicker throttled live frame scrubber: preloads offscreen so dragging never flashes black,
@@ -773,16 +794,52 @@
   }
 
   function syncXyControlsUI() {
+    const mode = $("sel-3ds-mode")?.value || "slowscroll";
+    const isPortrait = mode === "portrait_hinge";
+    if (isPortrait) state.xyTarget = "top";
     const t = state.xyTarget === "bot" ? "bot" : "top";
     const cur = state.xy3ds[t] || { ox: 0, oy: 0, zoom: 1.0 };
-    if ($("btn-xy-tab-top")) $("btn-xy-tab-top").classList.toggle("aqua-btn-primary", t === "top");
-    if ($("btn-xy-tab-bot")) $("btn-xy-tab-bot").classList.toggle("aqua-btn-primary", t === "bot");
+    if ($("btn-xy-tab-top")) {
+      $("btn-xy-tab-top").style.display = isPortrait ? "none" : "inline-flex";
+      $("btn-xy-tab-top").classList.toggle("aqua-btn-primary", t === "top");
+    }
+    if ($("btn-xy-tab-bot")) {
+      $("btn-xy-tab-bot").style.display = isPortrait ? "none" : "inline-flex";
+      $("btn-xy-tab-bot").classList.toggle("aqua-btn-primary", t === "bot");
+    }
+    if ($("badge-xy-linked")) $("badge-xy-linked").style.display = isPortrait ? "inline-flex" : "none";
+    if ($("lbl-3ds-xy-title")) {
+      $("lbl-3ds-xy-title").textContent = isPortrait
+        ? "长图跨转轴整体构图（上下屏连动，不破坏连续性）"
+        : "画面位移与缩放（X / Y / Zoom · 避开 Logo 与转轴）";
+    }
     if ($("sld-3ds-ox")) $("sld-3ds-ox").value = Math.round(cur.ox);
     if ($("sld-3ds-oy")) $("sld-3ds-oy").value = Math.round(cur.oy);
     if ($("sld-3ds-zoom")) $("sld-3ds-zoom").value = Math.round(cur.zoom * 100);
     if ($("lbl-3ds-ox")) $("lbl-3ds-ox").textContent = `${cur.ox > 0 ? "+" : ""}${Math.round(cur.ox)}%`;
     if ($("lbl-3ds-oy")) $("lbl-3ds-oy").textContent = `${cur.oy > 0 ? "+" : ""}${Math.round(cur.oy)}%`;
     if ($("lbl-3ds-zoom")) $("lbl-3ds-zoom").textContent = `${Math.round(cur.zoom * 100)}%`;
+  }
+
+  function build3dsPortraitPairUrl(pid, part) {
+    const hinge = Number($("sld-3ds-hinge")?.value || 66);
+    const xy = state.xy3ds.top || { ox: 0, oy: 0, zoom: 1.0 };
+    const useSim = $("chk-3ds-rgb565")?.checked !== false ? "1" : "0";
+    const cropSub = $("chk-3ds-top-sub")?.checked ? "1" : "0";
+    const pal = state.current?.theme_3ds?.palette || {};
+    const params = new URLSearchParams({
+      part,
+      hinge: String(Math.round(hinge)),
+      ox: Number(xy.ox || 0).toFixed(1),
+      oy: Number(xy.oy || 0).toFixed(1),
+      zoom: Number(xy.zoom || 1.0).toFixed(2),
+      t: Number($("sld-3ds-top")?.value || 15).toFixed(1),
+      crop_sub: cropSub,
+      sim: useSim,
+      dark: pal.dark || "#0c0a1c",
+      accent: pal.accent || "#26f7d9",
+    });
+    return `/api/projects/${encodeURIComponent(pid)}/portrait_pair?${params.toString()}`;
   }
 
   function hasNonZeroXy(which) {
@@ -861,14 +918,27 @@
     $("n3ds-mockup-live").style.display = "flex";
     $("n3ds-mockup-built").style.display = "none";
 
-    const hinge = Number($("sld-3ds-hinge").value || 56);
-    $("n3ds-hinge-bar").style.height = `${Math.max(18, Math.round(hinge * 0.44))}px`;
-    const ht = $("n3ds-hinge-text");
-    if (ht) ht.textContent = `3DS HINGE GAP (${hinge}px)`;
-    apply3dsShellTheme(state.shellId);
+    const hinge = Number($("sld-3ds-hinge").value || 66);
+    apply3dsShellTheme(state.shellId, false);
+    applyPhysicalHingeHeight(hinge);
+    syncXyControlsUI();
     const useSim = $("chk-3ds-rgb565")?.checked !== false;
     $("mask-3ds-top-sub").style.display = useTopLive && !useSim && $("chk-3ds-top-sub").checked ? "flex" : "none";
     $("mask-3ds-bot-sub").style.display = useBotLive && !useSim && $("chk-3ds-bot-sub").checked ? "flex" : "none";
+
+    // Portrait Hinge mode ALWAYS renders BOTH screens from ONE unbroken continuous canvas!
+    const hasUncutPortrait = !!(p.theme_3ds?.top_image_override);
+    if (mode === "portrait_hinge" && (hasUncutPortrait || useTopLive || hasNonZeroXy("top"))) {
+      const vt = $("vid-3ds-top");
+      const vb = $("vid-3ds-bot");
+      if (vt) vt.classList.remove("active");
+      if (vb) vb.classList.remove("active");
+      scrub3dsTop(build3dsPortraitPairUrl(p.id, "top"), true);
+      scrub3dsBot(build3dsPortraitPairUrl(p.id, "bot"), true);
+      if (window.apply3dsTopPan) window.apply3dsTopPan();
+      if (window.render3dsInteractiveGrid) window.render3dsInteractiveGrid();
+      return;
+    }
 
     let topSrcForStrip = "";
     if (useTopLive) {
@@ -1635,10 +1705,12 @@
       update3dsPreviewImages();
     };
     $("sld-3ds-hinge").oninput = () => {
-      $("lbl-3ds-hinge").textContent = `${$("sld-3ds-hinge").value}px`;
-      update3dsPreviewImages();
+      applyPhysicalHingeHeight($("sld-3ds-hinge").value);
     };
-    $("sld-3ds-hinge").onchange = () => persistCurrent();
+    $("sld-3ds-hinge").onchange = () => {
+      update3dsPreviewImages();
+      persistCurrent();
+    };
     $("sel-3ds-mode").onchange = () => {
       sync3dsModeControls();
       update3dsPreviewImages();
@@ -1761,25 +1833,50 @@
 
     // --- 3DS Image Framing X / Y / Zoom Controls (60fps CSS preview while dragging -> exact backend render on release) ---
     function apply3dsXyChange(commit) {
-      const t = state.xyTarget === "bot" ? "bot" : "top";
+      const mode = $("sel-3ds-mode")?.value || "slowscroll";
+      const isPortrait = mode === "portrait_hinge";
+      const t = isPortrait ? "top" : (state.xyTarget === "bot" ? "bot" : "top");
       const ox = Number($("sld-3ds-ox")?.value || 0);
       const oy = Number($("sld-3ds-oy")?.value || 0);
       const zoom = Number($("sld-3ds-zoom")?.value || 100) / 100.0;
       state.xy3ds[t] = { ox, oy, zoom };
       syncXyControlsUI();
 
-      const img = t === "top" ? $("img-3ds-top") : $("img-3ds-bot");
+      const imgTop = $("img-3ds-top");
+      const imgBot = $("img-3ds-bot");
       if (!commit) {
-        if (img) {
-          img.style.transition = "none";
-          img.style.transform = `translate(${(ox * 0.35).toFixed(2)}%, ${(oy * 0.35).toFixed(2)}%) scale(${zoom.toFixed(3)})`;
+        const tf = `translate(${(ox * 0.35).toFixed(2)}%, ${(oy * 0.35).toFixed(2)}%) scale(${zoom.toFixed(3)})`;
+        if (isPortrait) {
+          // Move BOTH screens in locked unison while dragging so top-bottom continuity never breaks!
+          if (imgTop) { imgTop.style.transition = "none"; imgTop.style.transform = tf; }
+          if (imgBot) { imgBot.style.transition = "none"; imgBot.style.transform = tf; }
+        } else {
+          const img = t === "top" ? imgTop : imgBot;
+          if (img) { img.style.transition = "none"; img.style.transform = tf; }
         }
         return;
       }
       if (!state.current) return;
+      if (isPortrait) {
+        state.live3dsTop = true;
+        state.live3dsBot = true;
+        const uTop = build3dsPortraitPairUrl(state.current.id, "top");
+        const uBot = build3dsPortraitPairUrl(state.current.id, "bot");
+        let done = 0;
+        const finishPair = () => {
+          done += 1;
+          if (done < 2) return;
+          if (imgTop) { imgTop.style.transform = ""; imgTop.style.transition = ""; imgTop.src = uTop; }
+          if (imgBot) { imgBot.style.transform = ""; imgBot.style.transition = ""; imgBot.src = uBot; }
+        };
+        const l1 = new Image(); l1.onload = finishPair; l1.onerror = finishPair; l1.src = uTop;
+        const l2 = new Image(); l2.onload = finishPair; l2.onerror = finishPair; l2.src = uBot;
+        persistCurrent();
+        return;
+      }
+      const img = t === "top" ? imgTop : imgBot;
       if (t === "top") state.live3dsTop = true;
       else state.live3dsBot = true;
-      const mode = $("sel-3ds-mode")?.value || "slowscroll";
       const hasVideo = !!state.current.source?.video_path;
       const url = (t === "top" && hasVideo && mode === "slowscroll")
         ? build3dsSlowscrollUrl(state.current.id)
@@ -1795,6 +1892,55 @@
       };
       loader.src = url;
       persistCurrent();
+    }
+
+    if ($("btn-3ds-auto-frame")) {
+      $("btn-3ds-auto-frame").onclick = async () => {
+        if (!state.current) return;
+        setStatus("正在识别图片比例与视觉主体，自动避开当前机型转轴...");
+        try {
+          const hinge = Number($("sld-3ds-hinge")?.value || 66);
+          const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/auto_frame`, {
+            method: "POST",
+            body: JSON.stringify({ hinge_gap_px: hinge, top_time_sec: Number($("sld-3ds-top")?.value || 15) }),
+          });
+          state.current = res.project;
+          state.live3dsTop = true;
+          state.live3dsBot = true;
+          renderCurrentProject();
+          setStatus(res.analysis?.label || "智能构图识别完成");
+        } catch (e) {
+          setStatus(`智能识别失败：${e.message}`);
+        }
+      };
+    }
+
+    if ($("btn-3ds-upload-portrait") && $("inp-3ds-portrait-file")) {
+      $("btn-3ds-upload-portrait").onclick = () => $("inp-3ds-portrait-file").click();
+      $("inp-3ds-portrait-file").onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file || !state.current) return;
+        setStatus(`正在导入完整原图 ${file.name}（绝不预切分）并识别构图...`);
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const hinge = Number($("sld-3ds-hinge")?.value || 66);
+            const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/upload_portrait`, {
+              method: "POST",
+              body: JSON.stringify({ data_url: reader.result, filename: file.name, hinge_gap_px: hinge }),
+            });
+            state.current = res.project;
+            state.live3dsTop = true;
+            state.live3dsBot = true;
+            renderCurrentProject();
+            setStatus(`已载入完整原图：${res.analysis?.label || file.name}`);
+          } catch (err) {
+            setStatus(`导入失败：${err.message}`);
+          }
+          e.target.value = "";
+        };
+        reader.readAsDataURL(file);
+      };
     }
 
     if ($("btn-xy-tab-top")) $("btn-xy-tab-top").onclick = () => { state.xyTarget = "top"; syncXyControlsUI(); };
@@ -2110,6 +2256,10 @@
       const nextId = pool[(curIdx + 1) % pool.length];
       apply3dsShellTheme(nextId, true);
       render3dsShellDropdown();
+      if ($("sel-3ds-mode")?.value === "portrait_hinge") {
+        update3dsPreviewImages();
+        persistCurrent();
+      }
     }
 
     if ($("hw-left")) $("hw-left").onclick = () => { stopAutoScroll(); move3dsCursor(-1, 0); };
@@ -2186,7 +2336,13 @@
 
     window.render3dsInteractiveGrid();
 
-    $("sel-3ds-shell").onchange = (e) => apply3dsShellTheme(e.target.value, true);
+    $("sel-3ds-shell").onchange = (e) => {
+      apply3dsShellTheme(e.target.value, true);
+      if ($("sel-3ds-mode")?.value === "portrait_hinge") {
+        update3dsPreviewImages();
+        persistCurrent();
+      }
+    };
     $("sel-3ds-panel-filter").onchange = () => {
       apply3dsFilterClasses();
       savePrefsToDisk({ panel_filter_3ds: $("sel-3ds-panel-filter").value });

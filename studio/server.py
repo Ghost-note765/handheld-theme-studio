@@ -24,7 +24,16 @@ from urllib.parse import parse_qs, unquote, urlparse
 from PIL import Image, ImageOps
 
 from . import __version__
-from .builder_3ds import _crop_subtitle_band, _hex_to_rgb, _veil_bottom, build_3ds_theme, compose_slowscroll_panorama, fit_with_transform
+from .builder_3ds import (
+    _crop_subtitle_band,
+    _hex_to_rgb,
+    _veil_bottom,
+    analyze_image_framing,
+    build_3ds_theme,
+    compose_portrait_hinge_pair,
+    compose_slowscroll_panorama,
+    fit_with_transform,
+)
 from .builder_psv import build_psv_theme
 from .config import (
     CACHE_DIR,
@@ -305,6 +314,80 @@ class StudioHandler(BaseHTTPRequestHandler):
                                 disposal=2,
                             )
                     self._send_file(gif_out, cache_sec=300)
+                    return
+
+                if len(parts) == 4 and parts[3] == "portrait_pair":
+                    part = (qs.get("part", ["top"])[0] or "top").lower()
+                    hinge = max(32, min(110, int(qs.get("hinge", ["66"])[0])))
+                    ox = float(qs.get("ox", ["0"])[0])
+                    oy = float(qs.get("oy", ["0"])[0])
+                    zm = float(qs.get("zoom", ["1"])[0])
+                    t_sec = max(0.0, float(qs.get("t", ["15"])[0]))
+                    crop_sub = qs.get("crop_sub", ["0"])[0] in ("1", "true", "yes")
+                    sim = qs.get("sim", ["1"])[0] in ("1", "true", "yes")
+                    dark_hex = qs.get("dark", [proj.get("theme_3ds", {}).get("palette", {}).get("dark", "#0c0a1c")])[0]
+                    acc_hex = qs.get("accent", [proj.get("theme_3ds", {}).get("palette", {}).get("accent", "#26f7d9")])[0]
+
+                    c3 = proj.get("theme_3ds") or {}
+                    ov = Path((c3.get("top_image_override") or "").strip())
+                    vp = Path(proj["source"].get("video_path") or "")
+                    prev3 = Path((proj.get("build") or {}).get("preview_3ds_path") or "")
+                    src_im = None
+                    src_tag = ""
+                    if ov.is_file():
+                        with Image.open(ov) as f_im:
+                            src_im = f_im.convert("RGB")
+                        src_tag = f"ov:{ov}:{ov.stat().st_mtime_ns}"
+                    elif vp.is_file():
+                        rk = hashlib.md5(f"{vp}:{t_sec:.2f}:960x540".encode()).hexdigest()
+                        rp = CACHE_DIR / f"frame_{rk}.png"
+                        if not rp.exists():
+                            extract_frame(vp, t_sec, rp, 960, 540)
+                        with Image.open(rp) as f_im:
+                            src_im = f_im.convert("RGB")
+                        src_tag = f"vid:{vp}:{t_sec:.2f}"
+                    elif prev3.is_file():
+                        # Fallback stitch of existing top+bottom if no uncut original
+                        tp = prev3.parent / "top.png"
+                        bp = prev3.parent / "bottom.png"
+                        if tp.is_file() and bp.is_file():
+                            with Image.open(tp) as ti, Image.open(bp) as bi:
+                                tr = ti.convert("RGB").crop((0, 0, min(400, ti.width), min(240, ti.height)))
+                                br = bi.convert("RGB").crop((0, 0, min(320, bi.width), min(240, bi.height)))
+                                src_im = Image.new("RGB", (400, 480), _hex_to_rgb(dark_hex))
+                                src_im.paste(tr, (0, 0))
+                                src_im.paste(br, (40, 240))
+                            src_tag = f"stitched:{tp.stat().st_mtime_ns}:{bp.stat().st_mtime_ns}"
+                        else:
+                            with Image.open(prev3) as f_im:
+                                src_im = f_im.convert("RGB")
+                            src_tag = f"prev:{prev3.stat().st_mtime_ns}"
+
+                    if src_im is None:
+                        self._send_json({"error": "No portrait source available"}, 404)
+                        return
+
+                    pkey = hashlib.md5(
+                        f"{src_tag}:{part}:{hinge}:{ox:.1f}:{oy:.1f}:{zm:.2f}:{crop_sub}:{sim}:{dark_hex}:{acc_hex}".encode()
+                    ).hexdigest()
+                    out_png = CACHE_DIR / f"ph_{pkey}.png"
+                    if not out_png.exists():
+                        import numpy as np
+
+                        if crop_sub:
+                            src_im = _crop_subtitle_band(src_im)
+                        top_412, bot_320 = compose_portrait_hinge_pair(
+                            src_im, hinge, ox, oy, zm, _hex_to_rgb(acc_hex), _hex_to_rgb(dark_hex)
+                        )
+                        im_out = top_412.crop((0, 0, 400, 240)) if part != "bot" else _veil_bottom(bot_320, _hex_to_rgb(dark_hex), _hex_to_rgb(acc_hex), alpha=0.14)
+                        if sim:
+                            arr = np.asarray(im_out, dtype=np.uint8).copy()
+                            arr[:, :, 0] = (arr[:, :, 0] & 0xF8) | (arr[:, :, 0] >> 5)
+                            arr[:, :, 1] = (arr[:, :, 1] & 0xFC) | (arr[:, :, 1] >> 6)
+                            arr[:, :, 2] = (arr[:, :, 2] & 0xF8) | (arr[:, :, 2] >> 5)
+                            im_out = Image.fromarray(arr)
+                        im_out.save(out_png, "PNG")
+                    self._send_file(out_png, cache_sec=300)
                     return
 
                 if len(parts) == 4 and parts[3] == "slowscroll_preview":
@@ -802,6 +885,84 @@ class StudioHandler(BaseHTTPRequestHandler):
 
                     jid = start_job(f"build_{target}", pid, _do_build)
                     self._send_json({"job_id": jid}, 202)
+                    return
+
+                if len(parts) == 4 and parts[3] == "auto_frame":
+                    hinge = max(32, min(110, int(body.get("hinge_gap_px") or proj["theme_3ds"].get("hinge_gap_px") or 66)))
+                    c3 = proj.get("theme_3ds") or {}
+                    ov = Path((c3.get("top_image_override") or "").strip())
+                    vp = Path(proj["source"].get("video_path") or "")
+                    prev3 = Path((proj.get("build") or {}).get("preview_3ds_path") or "")
+                    src_im = None
+                    if ov.is_file():
+                        with Image.open(ov) as f_im:
+                            src_im = f_im.convert("RGB")
+                    elif vp.is_file():
+                        t_sec = float(body.get("top_time_sec") or c3.get("top_time_sec") or 15.0)
+                        rk = hashlib.md5(f"{vp}:{t_sec:.2f}:960x540".encode()).hexdigest()
+                        rp = CACHE_DIR / f"frame_{rk}.png"
+                        if not rp.exists():
+                            extract_frame(vp, t_sec, rp, 960, 540)
+                        with Image.open(rp) as f_im:
+                            src_im = f_im.convert("RGB")
+                    elif prev3.is_file():
+                        tp = prev3.parent / "top.png"
+                        bp = prev3.parent / "bottom.png"
+                        if tp.is_file() and bp.is_file():
+                            with Image.open(tp) as ti, Image.open(bp) as bi:
+                                tr = ti.convert("RGB").crop((0, 0, min(400, ti.width), min(240, ti.height)))
+                                br = bi.convert("RGB").crop((0, 0, min(320, bi.width), min(240, bi.height)))
+                                src_im = Image.new("RGB", (400, 480))
+                                src_im.paste(tr, (0, 0))
+                                src_im.paste(br, (40, 240))
+                        else:
+                            with Image.open(prev3) as f_im:
+                                src_im = f_im.convert("RGB")
+                    if src_im is None:
+                        self._send_json({"error": "No image or video source to analyze"}, 400)
+                        return
+                    analysis = analyze_image_framing(src_im, hinge_gap_px=hinge)
+                    proj["theme_3ds"]["mode"] = analysis["recommended_mode"]
+                    proj["theme_3ds"]["hinge_gap_px"] = hinge
+                    proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
+                    proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
+                    proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
+                    save_project(proj)
+                    self._send_json({"project": proj, "analysis": analysis})
+                    return
+
+                if len(parts) == 4 and parts[3] == "upload_portrait":
+                    import base64
+
+                    data_url = (body.get("data_url") or "").strip()
+                    filename = (body.get("filename") or "portrait.png").strip()
+                    hinge = max(32, min(110, int(body.get("hinge_gap_px") or proj["theme_3ds"].get("hinge_gap_px") or 66)))
+                    if "," not in data_url:
+                        self._send_json({"error": "Invalid image data_url"}, 400)
+                        return
+                    raw_bytes = base64.b64decode(data_url.split(",", 1)[1])
+                    ext = Path(filename).suffix.lower()
+                    if ext not in (".png", ".jpg", ".jpeg", ".webp"):
+                        ext = ".png"
+                    pdir = project_dir(pid)
+                    pdir.mkdir(parents=True, exist_ok=True)
+                    dest = pdir / f"source_full{ext}"
+                    dest.write_bytes(raw_bytes)
+                    with Image.open(dest) as f_im:
+                        im_rgb = f_im.convert("RGB")
+                        analysis = analyze_image_framing(im_rgb, hinge_gap_px=hinge)
+                    proj["source"]["width"] = analysis["width"]
+                    proj["source"]["height"] = analysis["height"]
+                    proj["source"]["is_portrait"] = analysis["recommended_mode"] == "portrait_hinge"
+                    proj["theme_3ds"]["top_image_override"] = str(dest)
+                    proj["theme_3ds"]["bottom_image_override"] = ""
+                    proj["theme_3ds"]["mode"] = analysis["recommended_mode"]
+                    proj["theme_3ds"]["hinge_gap_px"] = hinge
+                    proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
+                    proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
+                    proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
+                    save_project(proj)
+                    self._send_json({"project": proj, "analysis": analysis})
                     return
 
                 if len(parts) == 4 and parts[3] == "validate":

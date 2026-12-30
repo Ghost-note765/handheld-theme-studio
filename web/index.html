@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.16" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.17" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -332,9 +332,9 @@
                     </select>
                   </div>
                   <div class="form-row" id="row-3ds-hinge">
-                    <label>转轴留白 (px)：</label>
-                    <input type="range" class="aqua-slider flex-1" id="sld-3ds-hinge" min="32" max="96" step="4" value="56" />
-                    <span style="width:44px; font-family:var(--aqua-mono); font-size:11.5px;" id="lbl-3ds-hinge">56px</span>
+                    <label>转轴物理厚度：</label>
+                    <input type="range" class="aqua-slider flex-1" id="sld-3ds-hinge" min="36" max="104" step="1" value="66" />
+                    <span style="width:94px; text-align:right; font-family:var(--aqua-mono); font-size:11px;" id="lbl-3ds-hinge">66px</span>
                   </div>
                   <div class="pan-editor-box" id="box-3ds-slowscroll">
                     <div class="pan-editor-head">
@@ -383,10 +383,14 @@
                   </div>
                   <div class="pan-editor-box" id="box-3ds-xy">
                     <div class="pan-editor-head">
-                      <span>画面位移与缩放（X / Y / Zoom · 避开 Logo 与转轴）</span>
-                      <div style="display:flex; gap:4px; align-items:center;">
+                      <span id="lbl-3ds-xy-title">画面位移与缩放（X / Y / Zoom · 避开 Logo 与转轴）</span>
+                      <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+                        <input type="file" id="inp-3ds-portrait-file" accept="image/*" style="display:none;" />
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-upload-portrait" title="导入完整单张长图（绝不预切分，自动识别竖屏连续构图）">导入长图</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-auto-frame" title="自动识别图片比例与视觉主体，避开当前机型转轴区">智能识别</button>
                         <button type="button" class="aqua-btn aqua-btn-small aqua-btn-primary" id="btn-xy-tab-top">上屏</button>
                         <button type="button" class="aqua-btn aqua-btn-small" id="btn-xy-tab-bot">下屏</button>
+                        <span class="pill-tag ok" id="badge-xy-linked" style="display:none;">上下屏连动</span>
                         <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-xy-reset" title="重置当前屏幕 X/Y/缩放">归零</button>
                       </div>
                     </div>
@@ -619,6 +623,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.19"></script>
+  <script src="/app.js?v=1.0.20"></script>
 </body>
 </html>
