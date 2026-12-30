@@ -5,28 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.22" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.23" />
 </head>
 <body>
-  <!-- Classic Mac OS X Aqua Menu Bar -->
-  <header class="aqua-menubar">
-    <div class="menubar-left">
-      <span class="apple-mark" id="btn-apple-about" title="About Handheld Theme Studio">&#63743;</span>
-      <span class="menubar-appname" id="btn-menu-about">Handheld Theme Studio</span>
-      <span class="menubar-item" id="btn-menu-new">新建主题…</span>
-      <span class="menubar-item" id="btn-menu-import">导入现有主题库</span>
-      <span class="menubar-item" id="btn-menu-build">构建并安检</span>
-      <span class="menubar-item" id="btn-menu-probe">扫描掌机 FTP</span>
-    </div>
-    <div class="menubar-right">
-      <span class="menubar-status-pill" id="menubar-tools-pill">
-        <span class="led led-off" id="menubar-tools-led"></span>
-        <span id="menubar-tools-text">检查工具链…</span>
-      </span>
-      <span class="menubar-item" id="btn-menu-help">关于与开源声明</span>
-    </div>
-  </header>
-
   <!-- Aqua Desktop Stage -->
   <main class="aqua-desktop">
     <div class="aqua-window-assembly">
@@ -112,7 +93,17 @@
               <span>推送掌机</span>
             </button>
           </div>
-          <div class="toolbar-group">
+          <div class="toolbar-group" style="gap:8px;">
+            <span class="menubar-status-pill" id="menubar-tools-pill" title="本地工具链状态">
+              <span class="led led-off" id="menubar-tools-led"></span>
+              <span id="menubar-tools-text">检查工具链…</span>
+            </span>
+            <button class="aqua-bevel-btn" id="tb-refresh" title="刷新主题库列表">
+              <span class="bevel-icon">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c6b4e" stroke-width="2.1"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </span>
+              <span>刷新库</span>
+            </button>
             <button class="aqua-bevel-btn" id="tb-about">
               <span class="bevel-icon">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2f5f9e" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
@@ -744,6 +735,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.27"></script>
+  <script src="/app.js?v=1.0.28"></script>
 </body>
 </html>

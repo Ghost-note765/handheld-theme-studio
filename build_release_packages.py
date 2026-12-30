@@ -78,7 +78,7 @@ final class PortableStudioDelegate: NSObject, NSApplicationDelegate, WKNavigatio
     var webView: WKWebView!
     var serverProc: Process?
     let port = ProcessInfo.processInfo.environment["HTS_PORT"] ?? "18420"
-    var serverURL: URL { URL(string: "http://127.0.0.1:\(port)")! }
+    var serverURL: URL { URL(string: "http://127.0.0.1:\(port)/?native=1")! }
     var statusURL: URL { URL(string: "http://127.0.0.1:\(port)/api/status")! }
 
     var appResourceDir: URL {

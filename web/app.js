@@ -670,7 +670,9 @@
           v.dataset.src = "";
         }
       });
-      $("window-title").textContent = `Handheld Theme Studio — ${state.current.title || state.current.id}`;
+      const titleStr = `Handheld Theme Studio — ${state.current.title || state.current.id}`;
+      if ($("window-title")) $("window-title").textContent = titleStr;
+      document.title = titleStr;
       renderDrawer();
       renderCurrentProject();
       setStatus(`已切换主题：${state.current.title || state.current.id}`);
@@ -1986,12 +1988,15 @@
       $("tb-drawer").classList.toggle("active", !dr.classList.contains("collapsed"));
     };
     $("tb-drawer").onclick = toggleDrawer;
-    $("btn-toggle-drawer-dot").onclick = toggleDrawer;
-    $("btn-toggle-toolbar").onclick = () => {
-      const tb = $("aqua-toolbar");
-      tb.style.display = tb.style.display === "none" ? "flex" : "none";
-    };
-    $("btn-refresh-all-dot").onclick = () => refreshProjects();
+    if ($("btn-toggle-drawer-dot")) $("btn-toggle-drawer-dot").onclick = toggleDrawer;
+    if ($("btn-toggle-toolbar")) {
+      $("btn-toggle-toolbar").onclick = () => {
+        const tb = $("aqua-toolbar");
+        tb.style.display = tb.style.display === "none" ? "flex" : "none";
+      };
+    }
+    if ($("tb-refresh")) $("tb-refresh").onclick = () => refreshProjects();
+    if ($("btn-refresh-all-dot")) $("btn-refresh-all-dot").onclick = () => refreshProjects();
 
     $("tb-new").onclick = openNewThemeSheet;
     $("btn-drawer-new").onclick = openNewThemeSheet;
@@ -2028,7 +2033,7 @@
         ],
       });
     };
-    $("btn-menu-new").onclick = openNewThemeSheet;
+    if ($("btn-menu-new")) $("btn-menu-new").onclick = openNewThemeSheet;
 
     const doImport = () => {
       openSheet({
@@ -2057,7 +2062,7 @@
       });
     };
     $("tb-import").onclick = doImport;
-    $("btn-menu-import").onclick = doImport;
+    if ($("btn-menu-import")) $("btn-menu-import").onclick = doImport;
 
     $("btn-add-console").onclick = async () => {
       state.consoles.push({
@@ -2085,21 +2090,21 @@
     $("tb-validate").onclick = runValidate;
     $("btn-validate-3ds").onclick = runValidate;
     $("tb-build").onclick = () => runBuild("both");
-    $("btn-menu-build").onclick = () => runBuild("both");
+    if ($("btn-menu-build")) $("btn-menu-build").onclick = () => runBuild("both");
     $("btn-build-3ds").onclick = () => runBuild("3ds");
     $("btn-build-psv").onclick = () => runBuild("psv");
     $("tb-deploy").onclick = promptDeployCurrent;
     $("btn-deploy-current").onclick = promptDeployCurrent;
 
     $("btn-probe-fleet").onclick = probeFleet;
-    $("btn-menu-probe").onclick = probeFleet;
+    if ($("btn-menu-probe")) $("btn-menu-probe").onclick = probeFleet;
     $("btn-run-ingest").onclick = runIngest;
 
-    $("tb-about").onclick = openAboutSheet;
-    $("btn-apple-about").onclick = openAboutSheet;
-    $("btn-menu-about").onclick = openAboutSheet;
-    $("btn-menu-help").onclick = openAboutSheet;
-    $("btn-status-credits").onclick = openAboutSheet;
+    if ($("tb-about")) $("tb-about").onclick = openAboutSheet;
+    if ($("btn-apple-about")) $("btn-apple-about").onclick = openAboutSheet;
+    if ($("btn-menu-about")) $("btn-menu-about").onclick = openAboutSheet;
+    if ($("btn-menu-help")) $("btn-menu-help").onclick = openAboutSheet;
+    if ($("btn-status-credits")) $("btn-status-credits").onclick = openAboutSheet;
 
     $("drawer-search").oninput = renderDrawer;
     if ($("drawer-folder-filter")) {
@@ -3068,6 +3073,9 @@
   }
 
   async function init() {
+    const isNativeApp = new URLSearchParams(window.location.search).get("native") === "1"
+      || (!window.chrome && /AppleWebKit/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent));
+    if (isNativeApp) document.body.classList.add("native-app");
     bindEvents();
     try {
       state.status = await api("/api/status");

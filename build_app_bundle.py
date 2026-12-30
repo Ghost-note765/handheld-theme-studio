@@ -127,7 +127,8 @@ final class StudioAppDelegate: NSObject, NSApplicationDelegate, WKNavigationDele
     var serverProc: Process?
     let studioDir = "{escaped}"
     let port = ProcessInfo.processInfo.environment["HTS_PORT"] ?? "18420"
-    var serverURL: URL {{ URL(string: "http://127.0.0.1:\\(port)")! }}
+    var serverURL: URL {{ URL(string: "http://127.0.0.1:\\(port)/?native=1")! }}
+    var browserURL: URL {{ URL(string: "http://127.0.0.1:\\(port)")! }}
     var statusURL: URL {{ URL(string: "http://127.0.0.1:\\(port)/api/status")! }}
 
     func applicationDidFinishLaunching(_ notification: Notification) {{
