@@ -1747,6 +1747,44 @@ html, body {
   width: 74px;
   font-size: 11px;
 }
+.bot-multi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 7px;
+}
+.bot-frame-thumb {
+  position: relative;
+  padding: 0;
+  border: 2px solid #96a4b8;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #101522;
+  aspect-ratio: 320 / 240;
+  cursor: pointer;
+  transition: border-color 0.14s, box-shadow 0.14s, transform 0.1s;
+}
+.bot-frame-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.bot-frame-thumb span {
+  position: absolute;
+  left: 4px;
+  bottom: 3px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(10, 16, 28, 0.78);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
+}
+.bot-frame-thumb.active {
+  border-color: var(--ui-gel-deep);
+  box-shadow: 0 0 0 2px var(--ui-gel-hi);
+}
 
 /* --- Hardware Screen Simulation Filters & Real Console HUD Overlays --- */
 .filter-bar {

@@ -565,8 +565,7 @@
         || Math.abs(numOr(c3.top_zoom, 1.0) - 1.0) > 0.005
         || Math.abs(numOr(c3.bottom_offset_x, 0)) > 0.1
         || Math.abs(numOr(c3.bottom_offset_y, 0)) > 0.1
-        || Math.abs(numOr(c3.bottom_zoom, 1.0) - 1.0) > 0.005
-        || (c3.bottom_mode && c3.bottom_mode !== "single");
+        || Math.abs(numOr(c3.bottom_zoom, 1.0) - 1.0) > 0.005;
       state.view3dsMode = (hasBuilt && !hasSavedEdits) ? "built" : "live";
       state.live3dsTop = !hasBuilt || hasSavedEdits;
       state.live3dsBot = !hasBuilt || hasSavedEdits;
@@ -1059,6 +1058,52 @@
     return numOr($("sld-3ds-bot")?.value, 45);
   }
 
+  function renderBotMultiThumbs() {
+    const p = state.current;
+    if (!p) return;
+    const botMode = $("sel-3ds-bot-mode")?.value || "single";
+    if (botMode === "single") return;
+    const hasVideo = !!p.source?.video_path;
+    const hasBuilt = !!p.build?.preview_3ds_path;
+    const useBotLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt)) || hasNonZeroXy("bot");
+    const activeIdx = Math.max(0, Math.min(2, state.hwBotPage || 0));
+    for (let i = 0; i < 3; i++) {
+      const btn = $(`btn-bot-thumb-${i}`);
+      const im = $(`img-bot-thumb-${i}`);
+      if (btn) btn.classList.toggle("active", i === activeIdx);
+      if (im) {
+        if (useBotLive && hasVideo) {
+          const ts = numOr($(`sld-3ds-bot-${i}`)?.value, 45);
+          im.src = build3dsFrameUrl(p.id, ts, "bot");
+        } else if (hasBuilt) {
+          im.src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot_p${i}`;
+        }
+      }
+    }
+  }
+
+  function showBotActiveFrame() {
+    const p = state.current;
+    if (!p) return;
+    const botMode = $("sel-3ds-bot-mode")?.value || "single";
+    const hasVideo = !!p.source?.video_path;
+    const hasBuilt = !!p.build?.preview_3ds_path;
+    const useBotLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt)) || hasNonZeroXy("bot");
+    const activeIdx = Math.max(0, Math.min(2, state.hwBotPage || 0));
+    for (let i = 0; i < 3; i++) {
+      const btn = $(`btn-bot-thumb-${i}`);
+      if (btn) btn.classList.toggle("active", i === activeIdx);
+    }
+    const vb = $("vid-3ds-bot");
+    if (vb) vb.classList.remove("active");
+    if (useBotLive && hasVideo) {
+      scrub3dsBot(build3dsFrameUrl(p.id, activeBotTimeSec(), "bot"), true);
+    } else if (hasBuilt) {
+      const kind = botMode !== "single" ? `3ds_bot_p${activeIdx}` : "3ds_bot";
+      if ($("img-3ds-bot")) $("img-3ds-bot").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=${kind}`;
+    }
+  }
+
   function update3dsPreviewImages() {
     const p = state.current;
     if (!p) return;
@@ -1073,9 +1118,10 @@
     $("n3ds-mockup-live").style.display = "flex";
     $("n3ds-mockup-built").style.display = "none";
 
-    const hinge = Number($("sld-3ds-hinge").value || 66);
+    const presetNow = SHELL_3DS_PRESETS.find((x) => x.id === state.shellId) || SHELL_3DS_PRESETS[0];
+    const hinge = mode === "portrait_hinge" ? numOr($("sld-3ds-hinge").value, presetNow.hingePx || 66) : (presetNow.hingePx || 66);
     apply3dsShellTheme(state.shellId, false);
-    applyPhysicalHingeHeight(hinge);
+    applyPhysicalHingeHeight(hinge, presetNow);
     syncXyControlsUI();
     const useSim = $("chk-3ds-rgb565")?.checked !== false;
     $("mask-3ds-top-sub").style.display = useTopLive && !useSim && $("chk-3ds-top-sub").checked ? "flex" : "none";
@@ -1136,8 +1182,11 @@
       const vb = $("vid-3ds-bot");
       if (vb) vb.classList.remove("active");
       state.xyBaked.bot = { ox: 0, oy: 0, zoom: 1.0 };
-      $("img-3ds-bot").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot`;
+      const botMode = $("sel-3ds-bot-mode")?.value || "single";
+      const kind = botMode !== "single" ? `3ds_bot_p${Math.max(0, Math.min(2, state.hwBotPage || 0))}` : "3ds_bot";
+      $("img-3ds-bot").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=${kind}`;
     }
+    renderBotMultiThumbs();
   }
 
   function updatePsvFluidityBar() {
@@ -1998,7 +2047,12 @@
         const loader = new Image();
         loader.onload = () => {
           if ($("img-3ds-bot")) $("img-3ds-bot").src = url;
+          if ($(`img-bot-thumb-${idx}`)) $(`img-bot-thumb-${idx}`).src = url;
           if (vid) vid.classList.remove("active");
+          for (let j = 0; j < 3; j++) {
+            const btn = $(`btn-bot-thumb-${j}`);
+            if (btn) btn.classList.toggle("active", j === idx);
+          }
         };
         loader.src = url;
       }
@@ -2007,6 +2061,13 @@
     for (let bi = 0; bi < 3; bi++) {
       const sld = $(`sld-3ds-bot-${bi}`);
       const num = $(`num-3ds-bot-${bi}`);
+      const btn = $(`btn-bot-thumb-${bi}`);
+      if (btn) {
+        btn.onclick = () => {
+          state.hwBotPage = bi;
+          showBotActiveFrame();
+        };
+      }
       if (sld) {
         sld.oninput = () => apply3dsBotPageSlot(bi, sld.value, false, false);
         sld.onchange = () => apply3dsBotPageSlot(bi, sld.value, true, true);
@@ -2567,9 +2628,9 @@
       if (dx !== 0) {
         state.hwScrollPct = Math.max(0, Math.min(100, state.hwScrollPct + dx * 25));
         window.apply3dsTopPan();
-        // Also flip multi-frame bottom screen (PageScroll 1->2->3 / BounceScroll 1->2->3->2) when pressing Left/Right!
+        // Also flip multi-frame bottom screen (PageScroll 1->2->3 / BounceScroll 1->2->3->2) in BOTH built & live modes!
         const botMode = $("sel-3ds-bot-mode")?.value || "single";
-        if (botMode !== "single" && state.current?.source?.video_path && $("sel-3ds-mode")?.value !== "portrait_hinge") {
+        if (botMode !== "single" && state.current && $("sel-3ds-mode")?.value !== "portrait_hinge") {
           if (botMode === "bouncescroll") {
             const seq = [0, 1, 2, 1];
             state.hwBotBounceStep = (state.hwBotBounceStep + (dx > 0 ? 1 : 3)) % 4;
@@ -2577,8 +2638,7 @@
           } else {
             state.hwBotPage = (state.hwBotPage + (dx > 0 ? 1 : 2)) % 3;
           }
-          state.live3dsBot = true;
-          scrub3dsBot(build3dsFrameUrl(state.current.id, activeBotTimeSec(), "bot"), true);
+          showBotActiveFrame();
         }
       }
       if (state.hwBannerMode !== 4) state.hwBannerMode = 0;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.19" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.20" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -392,7 +392,12 @@
                   </div>
                   <div class="pan-editor-box" id="box-3ds-bot-multi" style="display:none;">
                     <div class="pan-editor-head">
-                      <span>下屏多图（3DS 硬件上限 3 张 · 按壳子 ←/→ 可实机翻页预览）</span>
+                      <span>下屏多图（3DS 硬件上限 3 张 · 点击缩略图或按壳子 ←/→ 翻页）</span>
+                    </div>
+                    <div class="bot-multi-strip" id="bot-multi-strip">
+                      <button type="button" class="bot-frame-thumb active" id="btn-bot-thumb-0" data-bot-idx="0"><img id="img-bot-thumb-0" alt="Bottom 1" /><span>第 1 张</span></button>
+                      <button type="button" class="bot-frame-thumb" id="btn-bot-thumb-1" data-bot-idx="1"><img id="img-bot-thumb-1" alt="Bottom 2" /><span>第 2 张</span></button>
+                      <button type="button" class="bot-frame-thumb" id="btn-bot-thumb-2" data-bot-idx="2"><img id="img-bot-thumb-2" alt="Bottom 3" /><span>第 3 张</span></button>
                     </div>
                     <div class="form-row pan-row">
                       <label>下屏第 1 张：</label>
@@ -655,6 +660,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.24"></script>
+  <script src="/app.js?v=1.0.25"></script>
 </body>
 </html>

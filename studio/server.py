@@ -552,11 +552,12 @@ class StudioHandler(BaseHTTPRequestHandler):
                     hinge3 = Path(build["hinge_mockup_path"]) if build.get("hinge_mockup_path") else None
                     psv_dir = Path(build["dir_psv_path"]) if build.get("dir_psv_path") else None
 
-                    if kind in ("3ds_top", "3ds_top_pan", "3ds_bot"):
-                        # Serve actual built 3DS top (400x240 or full 1008x240 panorama) or bottom (320x240) art!
+                    if kind in ("3ds_top", "3ds_top_pan", "3ds_bot", "3ds_bot_pan", "3ds_bot_p0", "3ds_bot_p1", "3ds_bot_p2"):
+                        # Serve actual built 3DS top (400x240 or 1008x240 pan) or bottom (320x240 / PageScroll 3-frame p0..p2 / 960..1008 pan)
+                        is_bot_kind = kind.startswith("3ds_bot")
                         src_img = None
                         if prev3 and prev3.is_file():
-                            cand = prev3.parent / ("bottom.png" if kind == "3ds_bot" else "top.png")
+                            cand = prev3.parent / ("bottom.png" if is_bot_kind else "top.png")
                             src_img = cand if cand.is_file() else prev3
                         if not src_img or not src_img.is_file():
                             self._send_json({"error": "Built 3DS texture not available"}, 404)
@@ -567,12 +568,22 @@ class StudioHandler(BaseHTTPRequestHandler):
                             with Image.open(src_img) as im:
                                 rgb = im.convert("RGB")
                                 if src_img.name == "preview.png" and rgb.height >= 480:
-                                    crop = rgb.crop((0, 0, 400, 240)) if kind != "3ds_bot" else rgb.crop((40, 240, 360, 480))
+                                    crop = rgb.crop((40, 240, 360, 480)) if is_bot_kind else rgb.crop((0, 0, 400, 240))
                                 elif kind == "3ds_top_pan":
                                     pan_w = 1008 if rgb.width >= 1008 else min(400, rgb.width)
                                     crop = rgb.crop((0, 0, pan_w, min(240, rgb.height)))
                                 elif kind == "3ds_top":
                                     crop = rgb.crop((0, 0, min(400, rgb.width), min(240, rgb.height)))
+                                elif kind == "3ds_bot_pan":
+                                    bw = 1008 if rgb.width >= 1008 else (960 if rgb.width >= 960 else min(320, rgb.width))
+                                    crop = rgb.crop((0, 0, bw, min(240, rgb.height)))
+                                elif kind in ("3ds_bot_p0", "3ds_bot_p1", "3ds_bot_p2"):
+                                    pidx = int(kind[-1])
+                                    x0 = pidx * 320
+                                    if x0 + 320 <= rgb.width:
+                                        crop = rgb.crop((x0, 0, x0 + 320, min(240, rgb.height)))
+                                    else:
+                                        crop = rgb.crop((0, 0, min(320, rgb.width), min(240, rgb.height)))
                                 else:
                                     crop = rgb.crop((0, 0, min(320, rgb.width), min(240, rgb.height)))
                                 crop.save(out_png, "PNG")
