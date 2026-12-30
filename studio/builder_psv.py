@@ -167,6 +167,64 @@ def encode_psv_at9(
     return out_p
 
 
+VTA_VALID_SCROLL_EFFECTS = {
+    "stay_put", "stairs", "cascade", "wave", "chomp", "vortex", "scatter",
+    "cube_out", "cube_in", "hinge", "card", "blinds", "spin", "shrink", "fade",
+}
+VTA_VALID_EASES = {"linear", "in", "out", "inOut", "outBack"}
+VTA_VALID_MOTION = {"off", "float", "turn", "both"}
+VTA_VALID_LAYOUT = {"grid", "book", "sphere", "sphereInside"}
+VTA_VALID_APP_FX = {"stock", "cube_in", "shrink"}
+
+
+def _build_custom_animations_xml(anim_cfg: Optional[Dict[str, Any]]) -> str:
+    """Build spec-compliant <m_customAnimations> XML for vtatheme.suprx (Slyfalco/vtatheme)."""
+    if not anim_cfg:
+        return ""
+    scroll_fx = str(anim_cfg.get("scroll_effect") or "stock").strip()
+    ease = str(anim_cfg.get("scroll_ease") or "out").strip()
+    if ease not in VTA_VALID_EASES:
+        ease = "out"
+    try:
+        intensity = max(0.2, min(2.0, float(anim_cfg.get("scroll_intensity", 1.0))))
+    except Exception:
+        intensity = 1.0
+    motion = str(anim_cfg.get("motion_depth") or "off").strip()
+    if motion not in VTA_VALID_MOTION:
+        motion = "off"
+    layout = str(anim_cfg.get("icon_layout") or "grid").strip()
+    if layout not in VTA_VALID_LAYOUT:
+        layout = "grid"
+    app_fx = str(anim_cfg.get("app_page_effect") or "stock").strip()
+    if app_fx not in VTA_VALID_APP_FX:
+        app_fx = "stock"
+
+    children: List[str] = []
+    scroll_attr = ""
+    if scroll_fx == "random":
+        scroll_attr = ' scroll="1"'
+        children.append(
+            f'        <ScrollAnimation id="1" effects="cube_out cascade wave card" random="1" intensity="{intensity:.2f}" ease="{ease}"/>'
+        )
+    elif scroll_fx in VTA_VALID_SCROLL_EFFECTS:
+        scroll_attr = ' scroll="1"'
+        children.append(
+            f'        <ScrollAnimation id="1" effects="{scroll_fx}" intensity="{intensity:.2f}" ease="{ease}"/>'
+        )
+    if motion != "off":
+        children.append(f'        <MotionDepth style="{motion}" strength="normal"/>')
+    if layout != "grid":
+        children.append(f'        <IconLayout layout="{layout}" strength="normal" folders="grid"/>')
+    if app_fx != "stock":
+        children.append(f'        <AppPageAnimation effects="{app_fx}"/>')
+
+    if not children:
+        return ""
+    return f"""      <m_customAnimations{scroll_attr}>
+{chr(10).join(children)}
+      </m_customAnimations>\n"""
+
+
 def _build_theme_xml(
     theme_id: str,
     title: str,
@@ -175,6 +233,7 @@ def _build_theme_xml(
     include_bgm: bool,
     accent_hex: str = "ff33ffcc",
     dark_hex: str = "ff090812",
+    anim_cfg: Optional[Dict[str, Any]] = None,
 ) -> str:
     bg_params = []
     effects = []
@@ -269,7 +328,7 @@ def _build_theme_xml(
       <m_effects>
 {chr(10).join(effects)}
       </m_effects>
-    </m_vtaExtensions>
+{_build_custom_animations_xml(anim_cfg)}    </m_vtaExtensions>
   </HomeProperty>
 </theme>
 """
@@ -410,6 +469,7 @@ def build_psv_theme(
         include_bgm=include_bgm,
         accent_hex=accent_argb,
         dark_hex=dark_argb,
+        anim_cfg=cfg,
     )
     (out_dir / "theme.xml").write_text(xml_str, encoding="utf-8")
 

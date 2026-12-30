@@ -143,6 +143,12 @@ def new_project_dict(
             "bgm_enabled": True,
             "bgm_gain_db": -6.0,
             "bgm_bitrate_kbps": 96,
+            "scroll_effect": "stock",       # stock | random | cube_out | cube_in | cascade | stairs | wave | vortex | scatter | hinge | card | blinds | spin | chomp | shrink | fade | stay_put
+            "scroll_ease": "out",           # linear | in | out | inOut | outBack
+            "scroll_intensity": 1.0,        # 0.2 .. 2.0
+            "motion_depth": "off",          # off | float | turn | both
+            "icon_layout": "grid",          # grid | book | sphere | sphereInside
+            "app_page_effect": "stock",     # stock | cube_in | shrink
             "pages": [
                 {"page": i + 1, "start_sec": round(12.0 + i * 24.0, 1), "label": f"Page {i + 1}"}
                 for i in range(7)

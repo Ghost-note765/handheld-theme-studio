@@ -1786,6 +1786,95 @@ html, body {
   box-shadow: 0 0 0 2px var(--ui-gel-hi);
 }
 
+/* --- PS Vita Page Transition Animation Demo Stage --- */
+.psv-fx-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  max-height: 118px;
+  border-radius: 7px;
+  border: 1.5px solid #596980;
+  background: radial-gradient(ellipse at 30% 25%, var(--ui-desk-1), #101624 85%);
+  overflow: hidden;
+  perspective: 420px;
+  cursor: pointer;
+  box-shadow: inset 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+.psv-fx-topbar {
+  height: 16px;
+  padding: 0 7px;
+  background: rgba(0, 0, 0, 0.55);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.psv-fx-bubbles {
+  position: absolute;
+  inset: 20px 16px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  align-items: center;
+  transform-style: preserve-3d;
+}
+.psv-fx-row {
+  display: flex;
+  gap: 14px;
+}
+.psv-fx-row i {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.82);
+  background: radial-gradient(circle at 35% 28%, rgba(255, 255, 255, 0.72), var(--ui-gel-mid) 62%, var(--ui-gel-deep) 100%);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.42);
+  transition: transform 0.35s ease, opacity 0.35s ease;
+}
+.psv-fx-stage.fx-stock .psv-fx-bubbles { animation: psvFxStock 0.85s ease-in-out; }
+.psv-fx-stage.fx-cube_out .psv-fx-bubbles { animation: psvFxCubeOut 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+.psv-fx-stage.fx-cube_in .psv-fx-bubbles { animation: psvFxCubeIn 0.9s cubic-bezier(0.22, 1, 0.36, 1); }
+.psv-fx-stage.fx-cascade .psv-fx-row:nth-child(1) { animation: psvFxSlideUp 0.75s 0s ease-out; }
+.psv-fx-stage.fx-cascade .psv-fx-row:nth-child(2) { animation: psvFxSlideUp 0.75s 0.08s ease-out; }
+.psv-fx-stage.fx-cascade .psv-fx-row:nth-child(3) { animation: psvFxSlideUp 0.75s 0.16s ease-out; }
+.psv-fx-stage.fx-stairs .psv-fx-row:nth-child(1) { animation: psvFxStairs 0.8s 0s ease-out; }
+.psv-fx-stage.fx-stairs .psv-fx-row:nth-child(2) { animation: psvFxStairs 0.8s 0.1s ease-out; }
+.psv-fx-stage.fx-stairs .psv-fx-row:nth-child(3) { animation: psvFxStairs 0.8s 0.2s ease-out; }
+.psv-fx-stage.fx-wave .psv-fx-row i { animation: psvFxWave 0.85s ease-in-out; }
+.psv-fx-stage.fx-vortex .psv-fx-bubbles { animation: psvFxVortex 0.9s ease-in-out; }
+.psv-fx-stage.fx-scatter .psv-fx-row:nth-child(1) i { animation: psvFxScatterUp 0.85s ease-out; }
+.psv-fx-stage.fx-scatter .psv-fx-row:nth-child(3) i { animation: psvFxScatterDn 0.85s ease-out; }
+.psv-fx-stage.fx-hinge .psv-fx-bubbles { transform-origin: left center; animation: psvFxHinge 0.9s ease-in-out; }
+.psv-fx-stage.fx-card .psv-fx-bubbles { animation: psvFxCard 0.85s ease-in-out; }
+.psv-fx-stage.fx-blinds .psv-fx-row i { animation: psvFxBlinds 0.8s ease-in-out; }
+.psv-fx-stage.fx-spin .psv-fx-row i { animation: psvFxSpin 0.85s ease-in-out; }
+.psv-fx-stage.fx-chomp .psv-fx-row:nth-child(1) { animation: psvFxChompTop 0.8s ease-in-out; }
+.psv-fx-stage.fx-chomp .psv-fx-row:nth-child(3) { animation: psvFxChompBot 0.8s ease-in-out; }
+.psv-fx-stage.fx-shrink .psv-fx-bubbles { animation: psvFxShrink 0.85s ease-in-out; }
+.psv-fx-stage.fx-fade .psv-fx-bubbles { animation: psvFxFade 0.85s ease-in-out; }
+.psv-fx-stage.fx-stay_put .psv-fx-bubbles { animation: psvFxStay 0.65s ease-in-out; }
+@keyframes psvFxStock { 0% { transform: translateY(0); } 45% { transform: translateY(-78px); opacity: 0.2; } 55% { transform: translateY(78px); opacity: 0.2; } 100% { transform: translateY(0); opacity: 1; } }
+@keyframes psvFxCubeOut { 0% { transform: rotateX(0deg) translateZ(0); } 48% { transform: rotateX(72deg) translateY(-34px) scale(0.86); opacity: 0.15; } 52% { transform: rotateX(-72deg) translateY(34px) scale(0.86); opacity: 0.15; } 100% { transform: rotateX(0deg); opacity: 1; } }
+@keyframes psvFxCubeIn { 0% { transform: rotateX(0deg); } 48% { transform: rotateX(-68deg) scale(0.75); opacity: 0.15; } 52% { transform: rotateX(68deg) scale(0.75); opacity: 0.15; } 100% { transform: rotateX(0deg) scale(1); opacity: 1; } }
+@keyframes psvFxSlideUp { 0% { transform: translateY(0); } 48% { transform: translateY(-56px) scale(0.82); opacity: 0; } 52% { transform: translateY(56px) scale(0.82); opacity: 0; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+@keyframes psvFxStairs { 0% { transform: translate(0,0); } 48% { transform: translate(32px,-44px); opacity: 0; } 52% { transform: translate(-32px,44px); opacity: 0; } 100% { transform: translate(0,0); opacity: 1; } }
+@keyframes psvFxWave { 0%,100% { transform: translateY(0) scale(1); } 35% { transform: translateY(-16px) scale(1.14); } 70% { transform: translateY(14px) scale(0.88); } }
+@keyframes psvFxVortex { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(220deg) scale(0.18); opacity: 0.1; } 100% { transform: rotate(360deg) scale(1); opacity: 1; } }
+@keyframes psvFxScatterUp { 0%,100% { transform: translate(0,0); opacity: 1; } 50% { transform: translate(-18px,-26px) scale(0.5); opacity: 0; } }
+@keyframes psvFxScatterDn { 0%,100% { transform: translate(0,0); opacity: 1; } 50% { transform: translate(18px,26px) scale(0.5); opacity: 0; } }
+@keyframes psvFxHinge { 0% { transform: rotateY(0deg); } 50% { transform: rotateY(-78deg); opacity: 0.2; } 100% { transform: rotateY(0deg); opacity: 1; } }
+@keyframes psvFxCard { 0% { transform: rotateY(0deg); } 50% { transform: rotateY(90deg) scale(0.88); opacity: 0.2; } 100% { transform: rotateY(0deg); opacity: 1; } }
+@keyframes psvFxBlinds { 0%,100% { transform: rotateX(0deg); } 50% { transform: rotateX(90deg); opacity: 0.15; } }
+@keyframes psvFxSpin { 0% { transform: rotateY(0deg) scale(1); } 50% { transform: rotateY(180deg) scale(0.7); opacity: 0.3; } 100% { transform: rotateY(360deg) scale(1); opacity: 1; } }
+@keyframes psvFxChompTop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(22px) scale(0.85); opacity: 0.35; } }
+@keyframes psvFxChompBot { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-22px) scale(0.85); opacity: 0.35; } }
+@keyframes psvFxShrink { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(0.35); opacity: 0; } }
+@keyframes psvFxFade { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes psvFxStay { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.72; transform: scale(0.96); } }
+
 /* --- Hardware Screen Simulation Filters & Real Console HUD Overlays --- */
 .filter-bar {
   display: flex;

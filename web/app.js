@@ -717,6 +717,15 @@
     $("inp-psv-frames").value = cp.clip_frames || 21;
     $("sld-psv-gain").value = cp.bgm_gain_db ?? -6.0;
     $("lbl-psv-gain").textContent = `${Number(cp.bgm_gain_db ?? -6.0).toFixed(1)}dB`;
+    if ($("sel-psv-scroll-fx")) $("sel-psv-scroll-fx").value = cp.scroll_effect || "stock";
+    if ($("sel-psv-scroll-ease")) $("sel-psv-scroll-ease").value = cp.scroll_ease || "out";
+    const sInt = numOr(cp.scroll_intensity, 1.0);
+    if ($("sld-psv-scroll-intensity")) $("sld-psv-scroll-intensity").value = sInt.toFixed(1);
+    if ($("lbl-psv-scroll-intensity")) $("lbl-psv-scroll-intensity").textContent = `${sInt.toFixed(1)}×`;
+    if ($("sel-psv-motion")) $("sel-psv-motion").value = cp.motion_depth || "off";
+    if ($("sel-psv-icon-layout")) $("sel-psv-icon-layout").value = cp.icon_layout || "grid";
+    if ($("sel-psv-app-fx")) $("sel-psv-app-fx").value = cp.app_page_effect || "stock";
+    if ($("psv-fx-stage-tag")) $("psv-fx-stage-tag").textContent = cp.scroll_effect || "stock";
     updatePsvFluidityBar();
     renderPsvPages(p, dur);
     renderValidationList("list-psv-val", "badge-psv-val", p.build?.validation_psv);
@@ -1472,6 +1481,12 @@
     p.theme_psv.fps = numOr($("sel-psv-fps").value, 6);
     p.theme_psv.clip_frames = numOr($("inp-psv-frames").value, 21);
     p.theme_psv.bgm_gain_db = numOr($("sld-psv-gain").value, -6.0);
+    p.theme_psv.scroll_effect = $("sel-psv-scroll-fx")?.value || "stock";
+    p.theme_psv.scroll_ease = $("sel-psv-scroll-ease")?.value || "out";
+    p.theme_psv.scroll_intensity = numOr($("sld-psv-scroll-intensity")?.value, 1.0);
+    p.theme_psv.motion_depth = $("sel-psv-motion")?.value || "off";
+    p.theme_psv.icon_layout = $("sel-psv-icon-layout")?.value || "grid";
+    p.theme_psv.app_page_effect = $("sel-psv-app-fx")?.value || "stock";
   }
 
   async function persistCurrent(mark3dsDirty = false) {
@@ -2815,6 +2830,41 @@
     $("sld-psv-gain").oninput = () => {
       $("lbl-psv-gain").textContent = `${Number($("sld-psv-gain").value).toFixed(1)}dB`;
     };
+
+    // PSV vtatheme.suprx scroll/transition animations + interactive demo stage
+    function playPsvFxDemo() {
+      const stage = $("psv-fx-stage");
+      if (!stage) return;
+      let fx = $("sel-psv-scroll-fx")?.value || "stock";
+      if (fx === "random") {
+        const pool = ["cube_out", "cascade", "wave", "card"];
+        fx = pool[Math.floor(Math.random() * pool.length)];
+      }
+      if ($("psv-fx-stage-tag")) $("psv-fx-stage-tag").textContent = fx;
+      stage.className = "psv-fx-stage";
+      void stage.offsetWidth; // force CSS reflow to replay animation cleanly
+      stage.classList.add(`fx-${fx}`);
+    }
+    if ($("btn-psv-fx-demo")) $("btn-psv-fx-demo").onclick = playPsvFxDemo;
+    if ($("psv-fx-stage")) $("psv-fx-stage").onclick = playPsvFxDemo;
+    if ($("sel-psv-scroll-fx")) {
+      $("sel-psv-scroll-fx").onchange = () => {
+        playPsvFxDemo();
+        persistCurrent();
+      };
+    }
+    if ($("sel-psv-scroll-ease")) $("sel-psv-scroll-ease").onchange = () => { playPsvFxDemo(); persistCurrent(); };
+    if ($("sld-psv-scroll-intensity")) {
+      $("sld-psv-scroll-intensity").oninput = () => {
+        $("lbl-psv-scroll-intensity").textContent = `${Number($("sld-psv-scroll-intensity").value).toFixed(1)}×`;
+      };
+      $("sld-psv-scroll-intensity").onchange = () => { playPsvFxDemo(); persistCurrent(); };
+      attachScrubbyControl($("lbl-psv-scroll-intensity"), $("sld-psv-scroll-intensity"), { pxPerStep: 6 });
+    }
+    ["sel-psv-motion", "sel-psv-icon-layout", "sel-psv-app-fx"].forEach((id) => {
+      const el = $(id);
+      if (el) el.onchange = () => persistCurrent();
+    });
     $("btn-psv-sort-chrono").onclick = async () => {
       if (!state.current) return;
       const pages = state.current.theme_psv.pages || [];

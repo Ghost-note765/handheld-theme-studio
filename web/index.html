@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.20" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.21" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -559,6 +559,79 @@
 
             <div class="aqua-group">
               <div class="aqua-group-title">
+                <span>上下翻页切换动画与主机视效（vtatheme.suprx 原生 15 种动效 · 无插件自动回退原厂）</span>
+                <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-fx-demo">试看翻页动效</button>
+              </div>
+              <div class="aqua-grid-2" style="grid-template-columns: minmax(0, 1.2fr) minmax(240px, 0.8fr); align-items:center;">
+                <div>
+                  <div class="form-row">
+                    <label>上下翻页过渡：</label>
+                    <select class="aqua-select flex-1" id="sel-psv-scroll-fx">
+                      <option value="stock">原厂默认（平推滑动）</option>
+                      <option value="random">每次翻页随机混播（立方体/瀑布/波浪/卡牌）</option>
+                      <option value="cube_out">3D 外凸立方体（cube_out）</option>
+                      <option value="cube_in">3D 内凹立方体（cube_in）</option>
+                      <option value="cascade">瀑布错落飞出（cascade）</option>
+                      <option value="stairs">阶梯逐行退场（stairs）</option>
+                      <option value="wave">波浪起伏切换（wave）</option>
+                      <option value="vortex">漩涡旋转吸入（vortex）</option>
+                      <option value="scatter">气泡四散飞溅（scatter）</option>
+                      <option value="hinge">合页开门翻转（hinge）</option>
+                      <option value="card">3D 卡牌翻面（card）</option>
+                      <option value="blinds">百叶窗翻转（blinds）</option>
+                      <option value="spin">3D 旋转切换（spin）</option>
+                      <option value="chomp">上下咬合切换（chomp）</option>
+                      <option value="shrink">缩放淡切（shrink）</option>
+                      <option value="fade">丝滑淡入淡出（fade）</option>
+                      <option value="stay_put">气泡原地驻留（stay_put）</option>
+                    </select>
+                  </div>
+                  <div class="form-row">
+                    <label>缓动 / 强度：</label>
+                    <select class="aqua-select" style="width:128px;" id="sel-psv-scroll-ease">
+                      <option value="out">减速缓出（out）</option>
+                      <option value="outBack">弹性回弹（outBack）</option>
+                      <option value="inOut">平滑进出（inOut）</option>
+                      <option value="in">加速缓入（in）</option>
+                      <option value="linear">线性匀速（linear）</option>
+                    </select>
+                    <input type="range" class="aqua-slider flex-1" id="sld-psv-scroll-intensity" min="0.2" max="2.0" step="0.1" value="1.0" />
+                    <span style="width:42px; text-align:right; font-family:var(--aqua-mono); font-size:11px;" id="lbl-psv-scroll-intensity">1.0×</span>
+                  </div>
+                  <div class="form-row" style="margin-bottom:0;">
+                    <label>扩展主机视效：</label>
+                    <select class="aqua-select flex-1" id="sel-psv-motion" title="陀螺仪倾斜视差">
+                      <option value="off">陀螺仪视差：关</option>
+                      <option value="float">陀螺仪：悬浮视差</option>
+                      <option value="turn">陀螺仪：3D 倾斜</option>
+                      <option value="both">陀螺仪：悬浮+倾斜</option>
+                    </select>
+                    <select class="aqua-select flex-1" id="sel-psv-icon-layout" title="LiveArea 气泡排布曲面">
+                      <option value="grid">气泡布局：原厂网格</option>
+                      <option value="book">气泡布局：书页弧面</option>
+                      <option value="sphere">气泡布局：球面凸起</option>
+                      <option value="sphereInside">气泡布局：环形内凹</option>
+                    </select>
+                    <select class="aqua-select flex-1" id="sel-psv-app-fx" title="打开应用页左右切换动效">
+                      <option value="stock">应用页切换：原厂</option>
+                      <option value="cube_in">应用页：3D 立方体</option>
+                      <option value="shrink">应用页：缩放切换</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="psv-fx-stage" id="psv-fx-stage" title="点击试看当前选中的上下翻页动效">
+                  <div class="psv-fx-topbar"><span>PS Vita · LiveArea 动效试看</span><span id="psv-fx-stage-tag">stock</span></div>
+                  <div class="psv-fx-bubbles" id="psv-fx-bubbles">
+                    <div class="psv-fx-row"><i></i><i></i><i></i></div>
+                    <div class="psv-fx-row"><i></i><i></i><i></i><i></i></div>
+                    <div class="psv-fx-row"><i></i><i></i><i></i></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="aqua-group">
+              <div class="aqua-group-title">
                 <span>多页循环片段编排（支持左右调序与单页秒数精调）</span>
                 <span id="psv-pages-count" style="font-size:11.5px; font-weight:400; color:#555;">7 页</span>
               </div>
@@ -660,6 +733,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.25"></script>
+  <script src="/app.js?v=1.0.26"></script>
 </body>
 </html>
