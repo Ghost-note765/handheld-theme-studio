@@ -10,7 +10,7 @@
     activeTab: "ingest",
     activeJobId: null,
     jobPollTimer: null,
-    view3dsMode: "live", // live | built
+    view3dsMode: "built", // built (shows actual finished 3DS art in mockup) | live (shows slider video frames)
   };
 
   const $ = (id) => document.getElementById(id);
@@ -143,6 +143,7 @@
       const data = await api(`/api/projects/${encodeURIComponent(pid)}`);
       state.currentId = pid;
       state.current = data.project;
+      state.view3dsMode = state.current.build?.preview_3ds_path ? "built" : "live";
       $("window-title").textContent = `Handheld Theme Studio — ${state.current.title || state.current.id}`;
       renderDrawer();
       renderCurrentProject();
@@ -402,24 +403,22 @@
     apply3dsFilterClasses();
     const hasVideo = !!p.source?.video_path;
     const hasBuilt = !!p.build?.preview_3ds_path;
-    const showBuilt = state.view3dsMode === "built" || (!hasVideo && hasBuilt);
+    const useBuiltInMockup = hasBuilt && (state.view3dsMode === "built" || !hasVideo);
 
-    $("n3ds-mockup-live").style.display = showBuilt ? "none" : "flex";
-    $("n3ds-mockup-built").style.display = showBuilt ? "block" : "none";
+    $("n3ds-mockup-live").style.display = "flex";
+    $("n3ds-mockup-built").style.display = "none";
 
-    if (showBuilt && hasBuilt) {
-      $("img-3ds-built-preview").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=hinge&ts=${Date.now()}`;
-      return;
-    }
     const hinge = Number($("sld-3ds-hinge").value || 56);
     $("n3ds-hinge-bar").style.height = `${Math.max(22, Math.round(hinge * 0.6))}px`;
     $("n3ds-hinge-bar").textContent = `3DS HINGE GAP (${hinge}px)`;
-    // Only show yellow hatched band when raw preview is selected; simulated preview already crops it live!
     const useSim = $("chk-3ds-rgb565")?.checked !== false;
-    $("mask-3ds-top-sub").style.display = !useSim && $("chk-3ds-top-sub").checked ? "flex" : "none";
-    $("mask-3ds-bot-sub").style.display = !useSim && $("chk-3ds-bot-sub").checked ? "flex" : "none";
+    $("mask-3ds-top-sub").style.display = !useBuiltInMockup && !useSim && $("chk-3ds-top-sub").checked ? "flex" : "none";
+    $("mask-3ds-bot-sub").style.display = !useBuiltInMockup && !useSim && $("chk-3ds-bot-sub").checked ? "flex" : "none";
 
-    if (hasVideo) {
+    if (useBuiltInMockup) {
+      $("img-3ds-top").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top`;
+      $("img-3ds-bot").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot`;
+    } else if (hasVideo) {
       $("img-3ds-top").src = build3dsFrameUrl(p.id, $("sld-3ds-top").value || 15, "top");
       $("img-3ds-bot").src = build3dsFrameUrl(p.id, $("sld-3ds-bot").value || 45, "bot");
     }
@@ -460,10 +459,10 @@
     pages.forEach((pg, idx) => {
       const card = document.createElement("div");
       card.className = "psv-page-card";
-      const imgSrc = hasVideo
-        ? buildPsvFrameUrl(p.id, pg.start_sec || 0)
-        : hasBuiltPsv
+      const imgSrc = hasBuiltPsv
         ? `/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_p${idx + 1}`
+        : hasVideo
+        ? buildPsvFrameUrl(p.id, pg.start_sec || 0)
         : "";
       card.innerHTML = `
         <div class="psv-page-head">
@@ -920,9 +919,9 @@
       update3dsPreviewImages();
     };
     $("sld-3ds-top").oninput = () => { $("lbl-3ds-top").textContent = `${Number($("sld-3ds-top").value).toFixed(1)}s`; };
-    $("sld-3ds-top").onchange = update3dsPreviewImages;
+    $("sld-3ds-top").onchange = () => { state.view3dsMode = "live"; update3dsPreviewImages(); };
     $("sld-3ds-bot").oninput = () => { $("lbl-3ds-bot").textContent = `${Number($("sld-3ds-bot").value).toFixed(1)}s`; };
-    $("sld-3ds-bot").onchange = update3dsPreviewImages;
+    $("sld-3ds-bot").onchange = () => { state.view3dsMode = "live"; update3dsPreviewImages(); };
     $("chk-3ds-top-sub").onchange = update3dsPreviewImages;
     $("chk-3ds-bot-sub").onchange = update3dsPreviewImages;
     $("sel-3ds-panel-filter").onchange = apply3dsFilterClasses;

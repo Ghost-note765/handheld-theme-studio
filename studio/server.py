@@ -7,6 +7,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
 import shutil
 import threading
 import time
@@ -276,23 +277,52 @@ class StudioHandler(BaseHTTPRequestHandler):
                     self._send_file(sim_png, cache_sec=3600)
                     return
                 if len(parts) == 4 and parts[3] == "preview":
-                    kind = qs.get("kind", ["3ds"])[0]
+                    kind = (qs.get("kind", ["3ds"])[0] or "3ds").strip()
+                    build = proj.get("build") or {}
+                    prev3 = Path(build["preview_3ds_path"]) if build.get("preview_3ds_path") else None
+                    hinge3 = Path(build["hinge_mockup_path"]) if build.get("hinge_mockup_path") else None
+                    psv_dir = Path(build["dir_psv_path"]) if build.get("dir_psv_path") else None
+
+                    if kind in ("3ds_top", "3ds_bot"):
+                        # Serve actual built 3DS top (400x240) or bottom (320x240) art cleanly!
+                        src_img = None
+                        if prev3 and prev3.is_file():
+                            cand = prev3.parent / ("top.png" if kind == "3ds_top" else "bottom.png")
+                            src_img = cand if cand.is_file() else prev3
+                        if not src_img or not src_img.is_file():
+                            self._send_json({"error": "Built 3DS texture not available"}, 404)
+                            return
+                        ckey = hashlib.md5(f"{src_img}:{src_img.stat().st_mtime_ns}:{kind}".encode()).hexdigest()
+                        out_png = CACHE_DIR / f"built_{ckey}.png"
+                        if not out_png.exists():
+                            with Image.open(src_img) as im:
+                                rgb = im.convert("RGB")
+                                if src_img.name == "preview.png" and rgb.height >= 480:
+                                    crop = rgb.crop((0, 0, 400, 240)) if kind == "3ds_top" else rgb.crop((40, 240, 360, 480))
+                                elif kind == "3ds_top":
+                                    crop = rgb.crop((0, 0, min(400, rgb.width), min(240, rgb.height)))
+                                else:
+                                    crop = rgb.crop((0, 0, min(320, rgb.width), min(240, rgb.height)))
+                                crop.save(out_png, "PNG")
+                        self._send_file(out_png, cache_sec=30)
+                        return
+
+                    fp: Optional[Path] = None
                     if kind == "hinge":
-                        fp = Path(proj["build"].get("hinge_mockup_path") or "")
-                        if not fp.is_file():
-                            fp = Path(proj["build"].get("preview_3ds_path") or "")
-                    elif kind.startswith("psv_p"):
-                        pnum = kind.replace("psv_p", "")
-                        d = Path(proj["build"].get("dir_psv_path") or "")
-                        fp = d / f"bg{pnum}t.png"
-                        if not fp.is_file():
-                            fp = d / f"bg{pnum}.png"
-                    elif kind == "psv_lock":
-                        d = Path(proj["build"].get("dir_psv_path") or "")
-                        fp = d / "preview_lockscreen.png"
-                    else:
-                        fp = Path(proj["build"].get("preview_3ds_path") or "")
-                    if fp.is_file() and _is_safe_media_path(fp):
+                        fp = hinge3 if (hinge3 and hinge3.is_file()) else prev3
+                    elif kind == "3ds":
+                        fp = prev3
+                    elif kind == "psv_lock" and psv_dir and psv_dir.is_dir():
+                        fp = psv_dir / "preview_lockscreen.png"
+                    elif psv_dir and psv_dir.is_dir():
+                        m_p = re.fullmatch(r"psv_p(\d{1,2})", kind)
+                        if m_p:
+                            pnum = int(m_p.group(1))
+                            c1 = psv_dir / f"bg{pnum}t.png"
+                            c2 = psv_dir / f"bg{pnum}.png"
+                            fp = c1 if c1.is_file() else c2
+
+                    if fp and fp.is_file() and fp.suffix.lower() in (".png", ".jpg", ".jpeg"):
                         self._send_file(fp, cache_sec=10)
                     else:
                         self._send_json({"error": "Preview not available"}, 404)
