@@ -285,6 +285,30 @@
     if ($("lbl-3ds-hinge")) $("lbl-3ds-hinge").textContent = `${h}px (${preset.hingeMm || ""})`;
   }
 
+  // Frame-accurate, non-queuing hardware video seek (replaces fastSeek which snapped to 5-10s keyframes!)
+  function seekVideoExact(vid, tSec) {
+    if (!vid || vid.readyState < 1) return;
+    const t = Math.max(0, Math.min(Number.isFinite(vid.duration) ? Math.max(0, vid.duration - 0.05) : 99999, Number(tSec || 0)));
+    if (!vid._exactSeekWired) {
+      vid._exactSeekWired = true;
+      vid.addEventListener("seeked", () => {
+        if (vid._pendingSeek !== null && vid._pendingSeek !== undefined) {
+          const next = vid._pendingSeek;
+          vid._pendingSeek = null;
+          if (Math.abs(vid.currentTime - next) > 0.03) {
+            try { vid.currentTime = next; } catch (_) {}
+          }
+        }
+      });
+    }
+    if (vid.seeking) {
+      vid._pendingSeek = t;
+    } else {
+      vid._pendingSeek = null;
+      try { vid.currentTime = t; } catch (_) {}
+    }
+  }
+
   // Zero-flicker throttled live frame scrubber: preloads offscreen so dragging never flashes black,
   // and collapses rapid drag events so only the newest timestamp is fetched next.
   function createLiveScrubber(getImgEl) {
@@ -1067,13 +1091,13 @@
         <div class="psv-page-controls">
           <div class="psv-inout-row">
             <span class="io-lbl">入点</span>
-            <input type="range" class="aqua-slider" data-in-sld min="0" max="${dur}" step="0.1" value="${startVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+            <input type="range" class="aqua-slider" data-in-sld min="0" max="${Math.max(1, dur - 0.8).toFixed(1)}" step="0.1" value="${startVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
             <input type="number" class="psv-num-box" data-in-num min="0" max="${dur}" step="0.1" value="${startVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
           </div>
           <div class="psv-inout-row">
             <span class="io-lbl">出点</span>
-            <input type="range" class="aqua-slider" data-out-sld min="0" max="${dur}" step="0.1" value="${endVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
-            <input type="number" class="psv-num-box" data-out-num min="0" max="${dur}" step="0.1" value="${endVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+            <input type="range" class="aqua-slider" data-out-sld min="${(startVal + 0.8).toFixed(1)}" max="${Math.min(dur, startVal + 8.0).toFixed(1)}" step="0.1" value="${endVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+            <input type="number" class="psv-num-box" data-out-num min="0.8" max="${dur}" step="0.1" value="${endVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
           </div>
           <div class="psv-card-foot">
             <span>范围 <strong data-range-txt>${startVal.toFixed(1)}s → ${endVal.toFixed(1)}s</strong></span>
@@ -1113,11 +1137,16 @@
 
       function syncIO(newIn, newOut, previewTime, immediate, save) {
         const s = Math.max(0, Math.min(dur - 0.8, Math.round(newIn * 10) / 10));
-        const e = Math.max(s + 0.8, Math.min(Math.min(dur, s + 8.0), Math.round(newOut * 10) / 10));
+        const maxOut = Math.min(dur, Math.round((s + 8.0) * 10) / 10);
+        const minOut = Math.min(maxOut, Math.round((s + 0.8) * 10) / 10);
+        const e = Math.max(minOut, Math.min(maxOut, Math.round(newOut * 10) / 10));
         const dSec = Math.round((e - s) * 10) / 10;
         const fCnt = Math.max(6, Math.round(dSec * Number($("sel-psv-fps").value || fpsVal)));
         inSld.value = s.toFixed(1);
         inNum.value = s.toFixed(1);
+        // Map 100% of Out slider track to valid [In+0.8s .. In+8.0s] clip window for crisp 0.1s aiming!
+        outSld.min = minOut.toFixed(1);
+        outSld.max = maxOut.toFixed(1);
         outSld.value = e.toFixed(1);
         outNum.value = e.toFixed(1);
         rangeTxt.textContent = `${s.toFixed(1)}s → ${e.toFixed(1)}s`;
@@ -1766,12 +1795,7 @@
       const vid = $("vid-3ds-top");
       if (!immediate && vid && vid.readyState >= 1) {
         vid.classList.add("active");
-        try {
-          if (typeof vid.fastSeek === "function") vid.fastSeek(t);
-          else vid.currentTime = t;
-        } catch (_) {
-          vid.currentTime = t;
-        }
+        seekVideoExact(vid, t);
       } else {
         const url = build3dsSlowscrollUrl(state.current.id);
         const loader = new Image();
@@ -1813,14 +1837,9 @@
       else state.live3dsBot = true;
 
       if (!immediate && vid && vid.readyState >= 1) {
-        // 60 FPS hardware VideoToolbox instant scrub during drag!
+        // Frame-accurate Apple VideoToolbox scrub (zero keyframe snapping!)
         vid.classList.add("active");
-        try {
-          if (typeof vid.fastSeek === "function") vid.fastSeek(t);
-          else vid.currentTime = t;
-        } catch (_) {
-          vid.currentTime = t;
-        }
+        seekVideoExact(vid, t);
       } else {
         // On release / typed input: lock in exact backend RGB565 / SlowScroll panorama PNG
         const isMirrorSlow = which === "top" && ($("sel-3ds-mode")?.value === "slowscroll");
@@ -2200,12 +2219,10 @@
     const panStripWrap = $("pan-strip-wrap");
     if (panStripWrap) {
       let draggingStrip = false;
-      const updateFromStripEvent = (e) => {
-        const rect = panStripWrap.getBoundingClientRect();
-        // Center the 400px box on pointer x
-        const vpFrac = 400 / 1008;
-        const normX = (e.clientX - rect.left) / Math.max(1, rect.width);
-        const pct = ((normX - vpFrac / 2) / (1 - vpFrac)) * 100;
+      let grabOffsetNorm = 0;
+      const vpFrac = 400 / 1008;
+      const setPctFromBoxLeft = (leftNorm) => {
+        const pct = (leftNorm / (1 - vpFrac)) * 100;
         state.hwScrollPct = Math.max(0, Math.min(100, pct));
         window.apply3dsTopPan();
       };
@@ -2214,17 +2231,30 @@
         stopAutoScroll();
         draggingStrip = true;
         panStripWrap.classList.add("dragging");
+        if (topScreenEl) topScreenEl.classList.add("dragging");
         panStripWrap.setPointerCapture(e.pointerId);
-        updateFromStripEvent(e);
+        const rect = panStripWrap.getBoundingClientRect();
+        const normX = (e.clientX - rect.left) / Math.max(1, rect.width);
+        const curLeft = (state.hwScrollPct / 100) * (1 - vpFrac);
+        // Preserve grab offset if clicking inside the 400px box (zero jump!), else center on click
+        if (normX >= curLeft && normX <= curLeft + vpFrac) {
+          grabOffsetNorm = normX - curLeft;
+        } else {
+          grabOffsetNorm = vpFrac / 2;
+          setPctFromBoxLeft(normX - grabOffsetNorm);
+        }
       });
       panStripWrap.addEventListener("pointermove", (e) => {
         if (!draggingStrip) return;
-        updateFromStripEvent(e);
+        const rect = panStripWrap.getBoundingClientRect();
+        const normX = (e.clientX - rect.left) / Math.max(1, rect.width);
+        setPctFromBoxLeft(normX - grabOffsetNorm);
       });
       const endStripDrag = () => {
         if (!draggingStrip) return;
         draggingStrip = false;
         panStripWrap.classList.remove("dragging");
+        if (topScreenEl) topScreenEl.classList.remove("dragging");
       };
       panStripWrap.addEventListener("pointerup", endStripDrag);
       panStripWrap.addEventListener("pointercancel", endStripDrag);

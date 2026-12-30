@@ -488,6 +488,8 @@ html, body {
   padding: 14px 16px;
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 1px 3px rgba(0,0,0,0.06);
   margin-bottom: 14px;
+  min-width: 0;
+  overflow: hidden;
 }
 .aqua-group-title {
   font-size: 12.5px;
@@ -501,12 +503,17 @@ html, body {
 }
 .aqua-grid-2 {
   display: grid;
-  grid-template-columns: minmax(330px, 0.86fr) minmax(340px, 1.14fr);
+  grid-template-columns: minmax(310px, 384px) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
 }
 .aqua-grid-2 > * {
   min-width: 0;
+}
+@media (max-width: 820px) {
+  .aqua-grid-2 {
+    grid-template-columns: 1fr;
+  }
 }
 .sticky-preview-card {
   position: sticky;
@@ -597,6 +604,8 @@ html, body {
 /* --- Aqua Text Inputs (Figure 1-17: 22px height, translucent focus halo) --- */
 .aqua-input, .aqua-select {
   height: 23px;
+  min-width: 0;
+  max-width: 100%;
   padding: 0 7px;
   font-family: var(--aqua-font);
   font-size: 12.5px;
@@ -608,8 +617,8 @@ html, body {
   outline: none;
 }
 .aqua-input:focus, .aqua-select:focus {
-  border-color: #3a82dc;
-  box-shadow: 0 0 0 2.5px rgba(72, 146, 238, 0.42), inset 0 1px 2px rgba(0,0,0,0.1);
+  border-color: var(--ui-gel-border);
+  box-shadow: 0 0 0 2px var(--ui-gel-hi), inset 0 1px 2px rgba(0,0,0,0.1);
 }
 .aqua-select {
   border-radius: 5px;
@@ -634,32 +643,46 @@ html, body {
 .form-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 7px;
+  margin-bottom: 9px;
+  min-width: 0;
+  max-width: 100%;
 }
 .form-row label {
-  width: 112px;
+  width: 92px;
   text-align: right;
-  font-size: 12px;
+  font-size: 11.5px;
   color: #2b2b2b;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 .form-row .flex-1 {
-  flex: 1;
+  flex: 1 1 0%;
   min-width: 0;
 }
 
-/* --- Aqua Sliders (Figure 1-18: 7px recessed track + glossy blue gel thumb) --- */
+/* --- Aqua Sliders (Figure 1-18: 7px recessed track + glossy gel thumb) --- */
 .aqua-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
+  min-width: 0;
   height: 7px;
+  margin: 4px 0;
   border-radius: 999px;
   background: linear-gradient(180deg, #9f9f9f 0%, #d4d4d4 55%, #eeeeee 100%);
   border: 1px solid #8a8a8a;
   box-shadow: inset 0 1px 2px rgba(0,0,0,0.3);
   outline: none;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+.form-row .aqua-slider,
+.psv-inout-row .aqua-slider {
+  width: auto;
+  flex: 1 1 0%;
+  min-width: 48px;
 }
 .aqua-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -670,7 +693,11 @@ html, body {
   border: 1px solid var(--ui-gel-border);
   background: radial-gradient(circle at 50% 30%, var(--ui-gel-hi) 0%, var(--ui-gel-mid) 45%, var(--ui-gel-deep) 78%, var(--ui-gel-glow) 100%);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 1px rgba(255,255,255,0.95);
-  cursor: pointer;
+  cursor: ew-resize;
+}
+.aqua-slider::-webkit-slider-thumb:active {
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 2px var(--ui-gel-hi), 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 /* --- Aqua Progress / Budget Bar (Water Fill + Barber-Pole) --- */
@@ -1399,15 +1426,16 @@ html, body {
   flex-shrink: 0;
 }
 .psv-num-box {
-  width: 64px;
+  width: 54px;
   height: 21px;
-  padding: 0 6px;
+  padding: 0 5px;
   font-family: var(--aqua-mono);
-  font-size: 11.5px;
+  font-size: 11px;
   text-align: right;
   border: 1px solid #97a3b3;
   border-radius: 3px;
   background: #fff;
+  flex-shrink: 0;
   -moz-appearance: textfield;
 }
 .psv-num-box::-webkit-inner-spin-button,
@@ -1627,12 +1655,15 @@ html, body {
   border-radius: 6px;
   background: linear-gradient(180deg, #ffffff 0%, var(--ui-row-stripe) 100%);
   border: 1px solid var(--ui-row-hover);
+  min-width: 0;
+  overflow: hidden;
 }
 .pan-editor-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px 8px;
   font-size: 11px;
   font-weight: 700;
   color: var(--ui-gel-text);
@@ -1690,7 +1721,7 @@ html, body {
   margin-bottom: 4px;
 }
 .pan-row label {
-  width: 82px;
+  width: 74px;
   font-size: 11px;
 }
 
