@@ -53,10 +53,12 @@ from .media import (
 from .models import (
     list_projects,
     load_consoles,
+    load_prefs,
     load_project,
     new_project_dict,
     project_dir,
     save_consoles,
+    save_prefs,
     save_project,
 )
 from .validator import validate_3ds_zip, validate_psv_theme
@@ -485,6 +487,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"consoles": load_consoles()})
                 return
 
+            if path == "/api/prefs":
+                self._send_json({"prefs": load_prefs()})
+                return
+
             if path.startswith("/api/jobs/"):
                 jid = path.split("/")[-1]
                 with JOBS_LOCK:
@@ -606,6 +612,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json({"results": results})
                 return
 
+            if path == "/api/prefs":
+                self._send_json({"prefs": save_prefs(body)})
+                return
             if path.startswith("/api/projects/"):
                 parts = path.strip("/").split("/")
                 pid = parts[2]
@@ -766,6 +775,9 @@ class StudioHandler(BaseHTTPRequestHandler):
         path = unquote(parsed.path)
         try:
             body = self._read_json_body()
+            if path == "/api/prefs":
+                self._send_json({"prefs": save_prefs(body)})
+                return
             if path.startswith("/api/projects/"):
                 pid = path.strip("/").split("/")[2]
                 proj = load_project(pid)

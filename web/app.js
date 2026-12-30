@@ -209,10 +209,15 @@
     },
   };
 
-  function apply3dsShellTheme(shellId) {
+  function savePrefsToDisk(patch) {
+    api("/api/prefs", { method: "PUT", body: JSON.stringify(patch) }).catch(() => {});
+  }
+
+  function apply3dsShellTheme(shellId, persist = false) {
     const preset = SHELL_3DS_PRESETS.find((x) => x.id === shellId) || SHELL_3DS_PRESETS[0];
     state.shellId = preset.id;
-    localStorage.setItem("hts_3ds_shell", preset.id);
+    try { localStorage.setItem("hts_3ds_shell", preset.id); } catch (_) {}
+    if (persist) savePrefsToDisk({ shell_id: preset.id });
 
     // Sync whole Aqua UI hue uniquely to each of the 18 3DS shell colorways!
     const hueTokens = UI_HUE_THEMES[preset.id] || UI_HUE_THEMES.n3dsll_pearl_white;
@@ -1558,9 +1563,15 @@
       update3dsPreviewImages();
       persistCurrent();
     };
-    $("sel-3ds-shell").onchange = (e) => apply3dsShellTheme(e.target.value);
-    $("sel-3ds-panel-filter").onchange = apply3dsFilterClasses;
-    $("chk-3ds-hud").onchange = apply3dsFilterClasses;
+    $("sel-3ds-shell").onchange = (e) => apply3dsShellTheme(e.target.value, true);
+    $("sel-3ds-panel-filter").onchange = () => {
+      apply3dsFilterClasses();
+      savePrefsToDisk({ panel_filter_3ds: $("sel-3ds-panel-filter").value });
+    };
+    $("chk-3ds-hud").onchange = () => {
+      apply3dsFilterClasses();
+      savePrefsToDisk({ show_hud_3ds: $("chk-3ds-hud").checked });
+    };
     $("chk-3ds-rgb565").onchange = update3dsPreviewImages;
     $("sld-3ds-bgm-max").oninput = () => {
       $("lbl-3ds-bgm-max").textContent = `${$("sld-3ds-bgm-max").value}s`;
@@ -1587,8 +1598,14 @@
     $("chk-psv-enabled").onchange = () => persistCurrent();
     $("chk-psv-reuse-bgm").onchange = () => persistCurrent();
     $("sld-psv-gain").onchange = () => persistCurrent();
-    $("sel-psv-panel-filter").onchange = applyPsvFilterClasses;
-    $("chk-psv-hud").onchange = applyPsvFilterClasses;
+    $("sel-psv-panel-filter").onchange = () => {
+      applyPsvFilterClasses();
+      savePrefsToDisk({ panel_filter_psv: $("sel-psv-panel-filter").value });
+    };
+    $("chk-psv-hud").onchange = () => {
+      applyPsvFilterClasses();
+      savePrefsToDisk({ show_hud_psv: $("chk-psv-hud").checked });
+    };
     $("chk-psv-vtvsim").onchange = () => {
       if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
     };
@@ -1631,7 +1648,23 @@
         ? `缺工具: ${missing.join(", ")}`
         : `工具链齐全 (${plat} · ${mb})`;
       $("status-right").textContent = `Mac OS X Aqua (2000) · ${plat} (${mb}) · 100% Localhost (127.0.0.1)`;
-      await Promise.all([refreshProjects(), loadConsoles()]);
+      const [prefsData] = await Promise.all([
+        api("/api/prefs").catch(() => ({ prefs: {} })),
+        refreshProjects(),
+        loadConsoles(),
+      ]);
+      const pf = prefsData?.prefs || {};
+      if (pf.shell_id) {
+        state.shellId = pf.shell_id;
+        render3dsShellDropdown();
+        apply3dsShellTheme(state.shellId, false);
+      }
+      if (pf.panel_filter_3ds && $("sel-3ds-panel-filter")) $("sel-3ds-panel-filter").value = pf.panel_filter_3ds;
+      if (typeof pf.show_hud_3ds === "boolean" && $("chk-3ds-hud")) $("chk-3ds-hud").checked = pf.show_hud_3ds;
+      if (pf.panel_filter_psv && $("sel-psv-panel-filter")) $("sel-psv-panel-filter").value = pf.panel_filter_psv;
+      if (typeof pf.show_hud_psv === "boolean" && $("chk-psv-hud")) $("chk-psv-hud").checked = pf.show_hud_psv;
+      apply3dsFilterClasses();
+      applyPsvFilterClasses();
       setStatus(`已载入 ${state.projects.length} 套主题项目`);
     } catch (e) {
       setStatus(`初始化失败: ${e.message}`);

@@ -7,7 +7,17 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from .config import CONSOLES_FILE, PROJECTS_DIR, ensure_dirs
+from .config import CONSOLES_FILE, PROJECTS_DIR, WORKSPACE_DIR, ensure_dirs
+
+PREFS_FILE = WORKSPACE_DIR / "prefs.json"
+
+DEFAULT_PREFS: Dict[str, Any] = {
+    "shell_id": "n3dsll_pearl_white",
+    "panel_filter_3ds": "tn",
+    "panel_filter_psv": "oled",
+    "show_hud_3ds": True,
+    "show_hud_psv": True,
+}
 
 DEFAULT_PALETTE = {
     "dark": "#0c0a1c",
@@ -193,3 +203,25 @@ def save_consoles(consoles: List[Dict[str, Any]]) -> None:
     tmp = CONSOLES_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps(consoles, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(CONSOLES_FILE)
+
+
+def load_prefs() -> Dict[str, Any]:
+    ensure_dirs()
+    if not PREFS_FILE.exists():
+        return dict(DEFAULT_PREFS)
+    try:
+        data = json.loads(PREFS_FILE.read_text(encoding="utf-8"))
+        return {**DEFAULT_PREFS, **(data if isinstance(data, dict) else {})}
+    except Exception:
+        return dict(DEFAULT_PREFS)
+
+
+def save_prefs(updates: Dict[str, Any]) -> Dict[str, Any]:
+    ensure_dirs()
+    cur = load_prefs()
+    if isinstance(updates, dict):
+        cur.update(updates)
+    tmp = PREFS_FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cur, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(PREFS_FILE)
+    return cur
