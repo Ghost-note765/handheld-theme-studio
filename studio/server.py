@@ -327,6 +327,7 @@ class StudioHandler(BaseHTTPRequestHandler):
 
                 if len(parts) == 4 and parts[3] == "portrait_pair":
                     part = (qs.get("part", ["top"])[0] or "top").lower()
+                    page_idx = max(0, min(2, int(qs.get("page", ["0"])[0] or "0")))
                     hinge = max(32, min(110, int(qs.get("hinge", ["66"])[0])))
                     ox = float(qs.get("ox", ["0"])[0])
                     oy = float(qs.get("oy", ["0"])[0])
@@ -338,7 +339,13 @@ class StudioHandler(BaseHTTPRequestHandler):
                     acc_hex = qs.get("accent", [proj.get("theme_3ds", {}).get("palette", {}).get("accent", "#26f7d9")])[0]
 
                     c3 = proj.get("theme_3ds") or {}
-                    ov = Path((c3.get("top_image_override") or "").strip())
+                    p_pages = c3.get("portrait_pages") or []
+                    p_ov_str = ""
+                    if isinstance(p_pages, list) and page_idx < len(p_pages) and isinstance(p_pages[page_idx], dict):
+                        p_ov_str = (p_pages[page_idx].get("image_override") or "").strip()
+                    if not p_ov_str and page_idx == 0:
+                        p_ov_str = (c3.get("top_image_override") or "").strip()
+                    ov = Path(p_ov_str) if p_ov_str else Path("")
                     vp = Path(proj["source"].get("video_path") or "")
                     prev3 = Path((proj.get("build") or {}).get("preview_3ds_path") or "")
                     src_im = None
@@ -355,6 +362,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                         with Image.open(rp) as f_im:
                             src_im = f_im.convert("RGB")
                         src_tag = f"vid:{vp}:{t_sec:.2f}"
+                    elif (c3.get("top_image_override") or "").strip() and Path(c3["top_image_override"]).is_file():
+                        ov0 = Path(c3["top_image_override"])
+                        with Image.open(ov0) as f_im:
+                            src_im = f_im.convert("RGB")
+                        src_tag = f"ov0:{ov0}:{ov0.stat().st_mtime_ns}"
                     elif prev3.is_file():
                         # Fallback stitch of existing top+bottom if no uncut original
                         tp = prev3.parent / "top.png"
@@ -1049,7 +1061,14 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if len(parts) == 4 and parts[3] == "auto_frame":
                     hinge = max(32, min(110, int(body.get("hinge_gap_px") or proj["theme_3ds"].get("hinge_gap_px") or 66)))
                     c3 = proj.get("theme_3ds") or {}
-                    ov = Path((c3.get("top_image_override") or "").strip())
+                    p_pages = c3.get("portrait_pages") or []
+                    p_idx = body.get("page_idx")
+                    ov_str = ""
+                    if p_idx is not None and isinstance(p_pages, list) and 0 <= int(p_idx) < len(p_pages):
+                        ov_str = (p_pages[int(p_idx)].get("image_override") or "").strip()
+                    if not ov_str and (p_idx is None or int(p_idx) == 0):
+                        ov_str = (c3.get("top_image_override") or "").strip()
+                    ov = Path(ov_str) if ov_str else Path("")
                     vp = Path(proj["source"].get("video_path") or "")
                     prev3 = Path((proj.get("build") or {}).get("preview_3ds_path") or "")
                     src_im = None
@@ -1081,11 +1100,24 @@ class StudioHandler(BaseHTTPRequestHandler):
                         self._send_json({"error": "No image or video source to analyze"}, 400)
                         return
                     analysis = analyze_image_framing(src_im, hinge_gap_px=hinge)
-                    proj["theme_3ds"]["mode"] = analysis["recommended_mode"]
+                    page_idx_raw = body.get("page_idx")
+                    p_pages = proj["theme_3ds"].get("portrait_pages")
+                    if page_idx_raw is not None and isinstance(p_pages, list) and 0 <= int(page_idx_raw) < len(p_pages):
+                        pi = int(page_idx_raw)
+                        p_pages[pi]["offset_x"] = analysis["recommended_offset_x"]
+                        p_pages[pi]["offset_y"] = analysis["recommended_offset_y"]
+                        p_pages[pi]["zoom"] = analysis["recommended_zoom"]
+                        if pi == 0:
+                            proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
+                            proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
+                            proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
+                    else:
+                        proj["theme_3ds"]["mode"] = analysis["recommended_mode"]
+                        proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
+                        proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
+                        proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
                     proj["theme_3ds"]["hinge_gap_px"] = hinge
-                    proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
-                    proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
-                    proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
+                    proj["theme_3ds"]["preview_dirty"] = True
                     save_project(proj)
                     self._send_json({"project": proj, "analysis": analysis})
                     return
@@ -1140,7 +1172,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                         save_project(proj)
                         self._send_json({"project": proj, "analysis": {"label": f"已单独替换下屏静图：{filename}"}})
                         return
-                    dest = pdir / f"source_full{ext}"
+                    page_idx_raw = body.get("page_idx")
+                    use_page_idx = None
+                    if page_idx_raw is not None:
+                        use_page_idx = max(0, min(2, int(page_idx_raw)))
+                    dest = pdir / (f"source_full_p{use_page_idx}{ext}" if (use_page_idx is not None and use_page_idx > 0) else f"source_full{ext}")
                     dest.write_bytes(raw_bytes)
                     with Image.open(dest) as f_im:
                         im_rgb = f_im.convert("RGB")
@@ -1148,13 +1184,37 @@ class StudioHandler(BaseHTTPRequestHandler):
                     proj["source"]["width"] = analysis["width"]
                     proj["source"]["height"] = analysis["height"]
                     proj["source"]["is_portrait"] = analysis["recommended_mode"] == "portrait_hinge"
-                    proj["theme_3ds"]["top_image_override"] = str(dest.resolve())
-                    proj["theme_3ds"]["bottom_image_override"] = ""
-                    proj["theme_3ds"]["mode"] = analysis["recommended_mode"]
+                    if use_page_idx is not None:
+                        p_pages = proj["theme_3ds"].get("portrait_pages")
+                        if not isinstance(p_pages, list) or not p_pages:
+                            p_pages = [{
+                                "image_override": proj["theme_3ds"].get("top_image_override", ""),
+                                "time_sec": float(proj["theme_3ds"].get("top_time_sec", 15.0)),
+                                "offset_x": float(proj["theme_3ds"].get("top_offset_x", 0.0)),
+                                "offset_y": float(proj["theme_3ds"].get("top_offset_y", 0.0)),
+                                "zoom": float(proj["theme_3ds"].get("top_zoom", 1.0)),
+                            }]
+                        while len(p_pages) <= use_page_idx:
+                            p_pages.append({"image_override": "", "time_sec": 15.0, "offset_x": 0.0, "offset_y": 0.0, "zoom": 1.0})
+                        p_pages[use_page_idx]["image_override"] = str(dest.resolve())
+                        p_pages[use_page_idx]["offset_x"] = analysis["recommended_offset_x"]
+                        p_pages[use_page_idx]["offset_y"] = analysis["recommended_offset_y"]
+                        p_pages[use_page_idx]["zoom"] = analysis["recommended_zoom"]
+                        proj["theme_3ds"]["portrait_pages"] = p_pages
+                        proj["theme_3ds"]["mode"] = "portrait_hinge"
+                        if use_page_idx == 0:
+                            proj["theme_3ds"]["top_image_override"] = str(dest.resolve())
+                            proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
+                            proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
+                            proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
+                    else:
+                        proj["theme_3ds"]["top_image_override"] = str(dest.resolve())
+                        proj["theme_3ds"]["bottom_image_override"] = ""
+                        proj["theme_3ds"]["mode"] = analysis["recommended_mode"]
+                        proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
+                        proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
+                        proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
                     proj["theme_3ds"]["hinge_gap_px"] = hinge
-                    proj["theme_3ds"]["top_offset_x"] = analysis["recommended_offset_x"]
-                    proj["theme_3ds"]["top_offset_y"] = analysis["recommended_offset_y"]
-                    proj["theme_3ds"]["top_zoom"] = analysis["recommended_zoom"]
                     proj["theme_3ds"]["preview_dirty"] = True
                     save_project(proj)
                     self._send_json({"project": proj, "analysis": analysis})

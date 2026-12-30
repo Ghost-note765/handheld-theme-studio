@@ -113,6 +113,8 @@ def new_project_dict(
             "zip_name": f"{pid}.zip",
             "mode": "slowscroll",  # single | slowscroll | portrait_hinge
             "hinge_gap_px": 56,
+            "portrait_scroll_mode": "slowscroll",  # slowscroll | pagescroll | bouncescroll (when portrait_pages >= 2)
+            "portrait_pages": [],  # optional 1..3 cross-hinge pages: [{image_override, time_sec, offset_x, offset_y, zoom}]
             "top_time_sec": 15.0,
             "top_pan_style": "triptych",  # triptych | mirror
             "top_pan_times": [15.0, 37.0, 59.0],

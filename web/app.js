@@ -31,6 +31,9 @@
     },
     hwBotPage: 0,          // active bottom-screen frame index (0..2) for PageScroll / BounceScroll
     hwBotBounceStep: 0,    // 0->1->2->1 cycle index for BounceScroll
+    portraitPageIdx: 0,    // active cross-hinge page index (0..2) in Portrait Hinge mode
+    history: {},           // { [pid]: { past: string[], future: string[], current: string|null } }
+    isRestoringHistory: false,
     collapsedFolders: {},  // { folderName: true } persisted in prefs.json
     folderFilter: "__all__",
   };
@@ -290,10 +293,161 @@
     // Rendered screen height = 172.8px for 240 3DS px (0.72 CSS px / 3DS px); fixed bezel+border overhead = 26px
     const barH = Math.max(12, Math.round(h * 0.72 - 26));
     if ($("n3ds-hinge-bar")) $("n3ds-hinge-bar").style.height = `${barH}px`;
-    const ht = $("n3ds-hinge-text");
-    if (ht) ht.textContent = `${preset.modelTag || "3DS"} · HINGE ${h}px (${preset.hingeMm || ""})`;
     if ($("lbl-3ds-hinge")) $("lbl-3ds-hinge").textContent = `${h}px (${preset.hingeMm || ""})`;
   }
+
+  // --- Per-Project Undo / Redo History Engine (Cmd+Z / Cmd+Shift+Z / Ctrl+Y / Cmd+S) ---
+  function snapshotProject(p) {
+    if (!p) return null;
+    return JSON.stringify({
+      title: p.title || "",
+      short_title: p.short_title || "",
+      provider: p.provider || "",
+      folder: p.folder || "",
+      source: {
+        youtube_url: p.source?.youtube_url || "",
+        source_url: p.source?.source_url || "",
+        cookies_browser: p.source?.cookies_browser || "",
+        video_path: p.source?.video_path || "",
+        audio_path: p.source?.audio_path || "",
+      },
+      theme_3ds: p.theme_3ds || {},
+      theme_psv: p.theme_psv || {},
+    });
+  }
+
+  function getProjectHistory(pid) {
+    if (!pid) return null;
+    if (!state.history[pid]) {
+      state.history[pid] = { past: [], future: [], current: null };
+    }
+    return state.history[pid];
+  }
+
+  function updateUndoRedoButtons() {
+    const h = getProjectHistory(state.currentId);
+    const uBtn = $("tb-undo");
+    const rBtn = $("tb-redo");
+    const canUndo = !!(h && h.past.length > 0);
+    const canRedo = !!(h && h.future.length > 0);
+    if (uBtn) {
+      uBtn.disabled = !canUndo;
+      uBtn.title = canUndo ? `撤销上一步修改 (⌘Z · 可撤销 ${h.past.length} 步)` : "撤销上一步修改 (⌘Z / Ctrl+Z)";
+    }
+    if (rBtn) {
+      rBtn.disabled = !canRedo;
+      rBtn.title = canRedo ? `重做 (⇧⌘Z · 可重做 ${h.future.length} 步)` : "重做 (⇧⌘Z / Ctrl+Y)";
+    }
+  }
+
+  function seedProjectHistory(p) {
+    if (!p) return;
+    const h = getProjectHistory(p.id);
+    if (!h.current) h.current = snapshotProject(p);
+    updateUndoRedoButtons();
+  }
+
+  function recordProjectHistory(p) {
+    if (state.isRestoringHistory || !p) return;
+    const h = getProjectHistory(p.id);
+    const snap = snapshotProject(p);
+    if (!h.current) {
+      h.current = snap;
+    } else if (snap !== h.current) {
+      h.past.push(h.current);
+      if (h.past.length > 50) h.past.shift();
+      h.future = [];
+      h.current = snap;
+    }
+    updateUndoRedoButtons();
+  }
+
+  async function applyHistorySnapshot(snapStr, statusPrefix) {
+    if (!state.current || !snapStr) return;
+    const snap = JSON.parse(snapStr);
+    const p = state.current;
+    p.title = snap.title;
+    p.short_title = snap.short_title;
+    p.provider = snap.provider;
+    p.folder = snap.folder;
+    if (snap.source) Object.assign(p.source, snap.source);
+    p.theme_3ds = JSON.parse(JSON.stringify(snap.theme_3ds || {}));
+    p.theme_psv = JSON.parse(JSON.stringify(snap.theme_psv || {}));
+
+    state.isRestoringHistory = true;
+    try {
+      const data = await api(`/api/projects/${encodeURIComponent(p.id)}`, {
+        method: "PUT",
+        body: JSON.stringify(p),
+      });
+      state.current = data.project;
+      const idx = state.projects.findIndex((x) => x.id === state.current.id);
+      if (idx >= 0) state.projects[idx] = state.current;
+      state.live3dsTop = true;
+      state.live3dsBot = true;
+      renderDrawer();
+      renderCurrentProject();
+      const h = getProjectHistory(state.current.id);
+      setStatus(`${statusPrefix}（可撤销 ${h.past.length} 步 / 可重做 ${h.future.length} 步）`);
+    } catch (err) {
+      setStatus(`撤销/重做同步失败：${err.message}`);
+    } finally {
+      state.isRestoringHistory = false;
+      updateUndoRedoButtons();
+    }
+  }
+
+  async function undoProject() {
+    if (!state.current || state.isRestoringHistory) return;
+    const h = getProjectHistory(state.current.id);
+    if (!h || !h.past.length) {
+      setStatus("已到最早一步，无可撤销");
+      return;
+    }
+    const prev = h.past.pop();
+    if (h.current) h.future.push(h.current);
+    h.current = prev;
+    await applyHistorySnapshot(prev, "已撤销");
+  }
+
+  async function redoProject() {
+    if (!state.current || state.isRestoringHistory) return;
+    const h = getProjectHistory(state.current.id);
+    if (!h || !h.future.length) {
+      setStatus("已到最新一步，无可重做");
+      return;
+    }
+    const next = h.future.pop();
+    if (h.current) h.past.push(h.current);
+    h.current = next;
+    await applyHistorySnapshot(next, "已重做");
+  }
+
+  window.__htsShortcut = function htsShortcut(action) {
+    const ae = document.activeElement;
+    const isTextEditable = ae && (
+      ae.tagName === "TEXTAREA" ||
+      (ae.tagName === "INPUT" && ["text", "url", "search", "email", "password"].includes((ae.type || "text").toLowerCase()))
+    );
+    if (action === "undo") {
+      if (isTextEditable) {
+        const before = ae.value;
+        try { document.execCommand("undo"); } catch (_) {}
+        if (ae.value !== before) return;
+      }
+      undoProject();
+    } else if (action === "redo") {
+      if (isTextEditable) {
+        const before = ae.value;
+        try { document.execCommand("redo"); } catch (_) {}
+        if (ae.value !== before) return;
+      }
+      redoProject();
+    } else if (action === "save") {
+      if (ae && ["INPUT", "SELECT", "TEXTAREA"].includes(ae.tagName)) ae.blur();
+      persistCurrent().then(() => setStatus("项目配置已保存 (⌘S)"));
+    }
+  };
 
   // Frame-accurate, non-queuing hardware video seek (clamped to true video duration!)
   function seekVideoExact(vid, tSec) {
@@ -785,6 +939,8 @@
       state.live3dsBot = !hasBuilt || hasSavedEdits;
       state.hwBotPage = 0;
       state.hwBotBounceStep = 0;
+      state.portraitPageIdx = 0;
+      seedProjectHistory(state.current);
       const vidTop = $("vid-3ds-top");
       const vidBot = $("vid-3ds-bot");
       const vUrl = state.current.source?.video_path ? `/api/projects/${encodeURIComponent(pid)}/video` : "";
@@ -918,8 +1074,24 @@
         zoom: numOr(c3.bottom_zoom, 1.0),
       },
     };
+    // Sync Portrait Hinge multi-page state (1..3 pages)
+    const pPages = ensurePortraitPages(p);
+    if (state.portraitPageIdx >= pPages.length) state.portraitPageIdx = Math.max(0, pPages.length - 1);
+    if ($("sel-3ds-portrait-scroll")) $("sel-3ds-portrait-scroll").value = c3.portrait_scroll_mode || "slowscroll";
+    if ((c3.mode || "slowscroll") === "portrait_hinge") {
+      const activePg = pPages[state.portraitPageIdx] || pPages[0];
+      const ptVal = Math.min(dur, Math.max(0, numOr(activePg.time_sec, tTopVal)));
+      $("sld-3ds-top").value = ptVal.toFixed(1);
+      $("num-3ds-top").value = ptVal.toFixed(1);
+      state.xy3ds.top = {
+        ox: numOr(activePg.offset_x, 0),
+        oy: numOr(activePg.offset_y, 0),
+        zoom: numOr(activePg.zoom, 1.0),
+      };
+    }
     syncXyControlsUI();
     sync3dsModeControls();
+    renderPortraitPagesStrip();
     $("chk-3ds-top-sub").checked = !!c3.top_crop_subtitle;
     $("chk-3ds-bot-sub").checked = !!c3.bottom_crop_subtitle;
     $("chk-3ds-bgm").checked = c3.bgm_enabled !== false;
@@ -1146,6 +1318,7 @@
       inp.onchange = (e) => {
         state.current.theme_3ds.palette[k] = e.target.value;
         update3dsPreviewImages();
+        persistCurrent(true);
       };
       box.appendChild(wrap);
     });
@@ -1209,19 +1382,135 @@
     if ($("lbl-3ds-zoom")) $("lbl-3ds-zoom").textContent = `${Math.round(cur.zoom * 100)}%`;
   }
 
-  function build3dsPortraitPairUrl(pid, part) {
+  function ensurePortraitPages(p) {
+    if (!p || !p.theme_3ds) return [];
+    const c3 = p.theme_3ds;
+    if (!Array.isArray(c3.portrait_pages) || !c3.portrait_pages.length) {
+      c3.portrait_pages = [{
+        image_override: c3.top_image_override || "",
+        time_sec: numOr(c3.top_time_sec, 15.0),
+        offset_x: numOr(c3.top_offset_x, 0.0),
+        offset_y: numOr(c3.top_offset_y, 0.0),
+        zoom: numOr(c3.top_zoom, 1.0),
+      }];
+    }
+    return c3.portrait_pages;
+  }
+
+  function saveActivePortraitPageFromControls() {
+    if (!state.current) return;
+    if (($("sel-3ds-mode")?.value || "") !== "portrait_hinge") return;
+    const pages = ensurePortraitPages(state.current);
+    const idx = Math.max(0, Math.min(pages.length - 1, state.portraitPageIdx || 0));
+    const pg = pages[idx];
+    pg.time_sec = numOr($("sld-3ds-top")?.value, 15.0);
+    pg.offset_x = numOr(state.xy3ds.top.ox, 0.0);
+    pg.offset_y = numOr(state.xy3ds.top.oy, 0.0);
+    pg.zoom = numOr(state.xy3ds.top.zoom, 1.0);
+    if (idx === 0) {
+      state.current.theme_3ds.top_time_sec = pg.time_sec;
+      state.current.theme_3ds.top_offset_x = pg.offset_x;
+      state.current.theme_3ds.top_offset_y = pg.offset_y;
+      state.current.theme_3ds.top_zoom = pg.zoom;
+    }
+  }
+
+  function selectPortraitPage(idx) {
+    if (!state.current) return;
+    saveActivePortraitPageFromControls();
+    const pages = ensurePortraitPages(state.current);
+    const clamped = Math.max(0, Math.min(pages.length - 1, idx));
+    state.portraitPageIdx = clamped;
+    const pg = pages[clamped];
+    const dur = Math.max(30, Math.round((state.current.source?.duration_sec || 240) * 10) / 10);
+    const pt = Math.min(dur, Math.max(0, numOr(pg.time_sec, 15.0)));
+    if ($("sld-3ds-top")) $("sld-3ds-top").value = pt.toFixed(1);
+    if ($("num-3ds-top")) $("num-3ds-top").value = pt.toFixed(1);
+    state.xy3ds.top = {
+      ox: numOr(pg.offset_x, 0.0),
+      oy: numOr(pg.offset_y, 0.0),
+      zoom: numOr(pg.zoom, 1.0),
+    };
+    state.live3dsTop = true;
+    state.live3dsBot = true;
+    state.hwScrollPct = pages.length === 2 ? (clamped === 0 ? 0 : 100) : (pages.length === 3 ? clamped * 50 : 0);
+    syncXyControlsUI();
+    renderPortraitPagesStrip();
+    update3dsPreviewImages();
+  }
+
+  function renderPortraitPagesStrip() {
+    const p = state.current;
+    const strip = $("portrait-pages-strip");
+    if (!p || !strip) return;
+    const mode = $("sel-3ds-mode")?.value || "slowscroll";
+    if (mode !== "portrait_hinge") return;
+    const pages = ensurePortraitPages(p);
+    const activeIdx = Math.max(0, Math.min(pages.length - 1, state.portraitPageIdx || 0));
+    state.portraitPageIdx = activeIdx;
+    if ($("btn-3ds-portrait-add")) $("btn-3ds-portrait-add").disabled = pages.length >= 3;
+    if ($("sel-3ds-portrait-scroll")) $("sel-3ds-portrait-scroll").style.display = pages.length >= 2 ? "inline-block" : "none";
+    const labels = pages.length === 1 ? ["第 1 页"] : (pages.length === 2 ? ["第 1 页 (左)", "第 2 页 (右)"] : ["第 1 页 (左)", "第 2 页 (中)", "第 3 页 (右)"]);
+    strip.innerHTML = "";
+    pages.forEach((pg, i) => {
+      const card = document.createElement("div");
+      card.className = "portrait-page-card" + (i === activeIdx ? " active" : "");
+      const topU = build3dsPortraitPairUrl(p.id, "top", i);
+      const botU = build3dsPortraitPairUrl(p.id, "bot", i);
+      const subTag = pg.image_override ? "长图" : `${numOr(pg.time_sec, 15).toFixed(1)}s`;
+      card.innerHTML = `
+        <div class="portrait-page-mini-top"><img src="${topU}" alt="P${i + 1} Top" /></div>
+        <div class="portrait-page-mini-hinge"></div>
+        <div class="portrait-page-mini-bot"><img src="${botU}" alt="P${i + 1} Bot" /></div>
+        <div class="portrait-page-foot">
+          <span>${labels[i]} · <span style="font-weight:400; color:#556;">${subTag}</span></span>
+          ${pages.length > 1 ? `<button type="button" class="portrait-page-del" data-pdel="${i}" title="移除此页">×</button>` : ""}
+        </div>`;
+      card.onclick = (e) => {
+        if (e.target.closest("[data-pdel]")) return;
+        selectPortraitPage(i);
+      };
+      const delBtn = card.querySelector("[data-pdel]");
+      if (delBtn) {
+        delBtn.onclick = async (e) => {
+          e.stopPropagation();
+          if (pages.length <= 1) return;
+          pages.splice(i, 1);
+          if (state.portraitPageIdx >= pages.length) state.portraitPageIdx = pages.length - 1;
+          // Mirror new page 0 back to legacy fields
+          const p0 = pages[0];
+          p.theme_3ds.top_image_override = p0.image_override || "";
+          p.theme_3ds.top_time_sec = numOr(p0.time_sec, 15.0);
+          p.theme_3ds.top_offset_x = numOr(p0.offset_x, 0.0);
+          p.theme_3ds.top_offset_y = numOr(p0.offset_y, 0.0);
+          p.theme_3ds.top_zoom = numOr(p0.zoom, 1.0);
+          await persistCurrent(true);
+          renderCurrentProject();
+        };
+      }
+      strip.appendChild(card);
+    });
+  }
+
+  function build3dsPortraitPairUrl(pid, part, pageOverrideIdx = null) {
     const hinge = Number($("sld-3ds-hinge")?.value || 66);
-    const xy = state.xy3ds.top || { ox: 0, oy: 0, zoom: 1.0 };
+    const pages = state.current ? ensurePortraitPages(state.current) : [];
+    const idx = pageOverrideIdx !== null ? pageOverrideIdx : Math.max(0, Math.min(Math.max(0, pages.length - 1), state.portraitPageIdx || 0));
+    const isCurrent = idx === (state.portraitPageIdx || 0);
+    const pg = pages[idx] || {};
+    const xy = isCurrent ? (state.xy3ds.top || { ox: 0, oy: 0, zoom: 1.0 }) : { ox: numOr(pg.offset_x, 0), oy: numOr(pg.offset_y, 0), zoom: numOr(pg.zoom, 1.0) };
+    const tVal = isCurrent ? Number($("sld-3ds-top")?.value || 15) : numOr(pg.time_sec, 15);
     const useSim = $("chk-3ds-rgb565")?.checked !== false ? "1" : "0";
     const cropSub = $("chk-3ds-top-sub")?.checked ? "1" : "0";
     const pal = state.current?.theme_3ds?.palette || {};
     const params = new URLSearchParams({
       part,
+      page: String(idx),
       hinge: String(Math.round(hinge)),
       ox: Number(xy.ox || 0).toFixed(1),
       oy: Number(xy.oy || 0).toFixed(1),
       zoom: Number(xy.zoom || 1.0).toFixed(2),
-      t: Number($("sld-3ds-top")?.value || 15).toFixed(1),
+      t: Number(tVal).toFixed(1),
       crop_sub: cropSub,
       sim: useSim,
       dark: pal.dark || "#0c0a1c",
@@ -1289,6 +1578,7 @@
     const isHinge = mode === "portrait_hinge";
     const isBotMulti = !isHinge && botMode !== "single";
     if ($("row-3ds-hinge")) $("row-3ds-hinge").style.display = isHinge ? "flex" : "none";
+    if ($("box-3ds-portrait-pages")) $("box-3ds-portrait-pages").style.display = isHinge ? "block" : "none";
     if ($("box-3ds-slowscroll")) $("box-3ds-slowscroll").style.display = isSlow ? "block" : "none";
     if ($("pan-triptych-sliders")) $("pan-triptych-sliders").style.display = isSlow && panStyle === "triptych" ? "block" : "none";
     if ($("row-3ds-top-single")) $("row-3ds-top-single").style.display = isSlow && panStyle === "triptych" ? "none" : "flex";
@@ -1378,8 +1668,9 @@
     $("mask-3ds-top-sub").style.display = useTopLive && !useSim && $("chk-3ds-top-sub").checked ? "flex" : "none";
     $("mask-3ds-bot-sub").style.display = useBotLive && !useSim && $("chk-3ds-bot-sub").checked ? "flex" : "none";
 
-    // Portrait Hinge mode ALWAYS renders BOTH screens from ONE unbroken continuous canvas!
-    const hasUncutPortrait = !!(p.theme_3ds?.top_image_override);
+    // Portrait Hinge mode ALWAYS renders BOTH screens from ONE unbroken continuous canvas (1..3 pages)!
+    const portraitPages = ensurePortraitPages(p);
+    const hasUncutPortrait = !!(p.theme_3ds?.top_image_override) || portraitPages.some((pg) => !!pg.image_override) || portraitPages.length >= 2;
     if (mode === "portrait_hinge" && (hasUncutPortrait || useTopLive || hasNonZeroXy("top"))) {
       const vt = $("vid-3ds-top");
       const vb = $("vid-3ds-bot");
@@ -1391,6 +1682,7 @@
       state.xyBaked.bot = { ...state.xy3ds.top };
       scrub3dsTop(build3dsPortraitPairUrl(p.id, "top"), true);
       scrub3dsBot(build3dsPortraitPairUrl(p.id, "bot"), true);
+      renderPortraitPagesStrip();
       if (window.apply3dsTopPan) window.apply3dsTopPan();
       if (window.render3dsInteractiveGrid) window.render3dsInteractiveGrid();
       return;
@@ -1713,6 +2005,17 @@
     p.theme_3ds.bottom_offset_x = numOr(state.xy3ds.bot.ox, 0);
     p.theme_3ds.bottom_offset_y = numOr(state.xy3ds.bot.oy, 0);
     p.theme_3ds.bottom_zoom = numOr(state.xy3ds.bot.zoom, 1.0);
+    p.theme_3ds.portrait_scroll_mode = $("sel-3ds-portrait-scroll")?.value || "slowscroll";
+    if (p.theme_3ds.mode === "portrait_hinge") {
+      saveActivePortraitPageFromControls();
+      const p0 = (p.theme_3ds.portrait_pages || [])[0];
+      if (p0) {
+        p.theme_3ds.top_time_sec = numOr(p0.time_sec, 15);
+        p.theme_3ds.top_offset_x = numOr(p0.offset_x, 0);
+        p.theme_3ds.top_offset_y = numOr(p0.offset_y, 0);
+        p.theme_3ds.top_zoom = numOr(p0.zoom, 1.0);
+      }
+    }
     p.theme_3ds.top_crop_subtitle = $("chk-3ds-top-sub").checked;
     p.theme_3ds.bottom_crop_subtitle = $("chk-3ds-bot-sub").checked;
     p.theme_3ds.bgm_enabled = $("chk-3ds-bgm").checked;
@@ -1747,6 +2050,7 @@
     state.current = data.project;
     const idx = state.projects.findIndex((x) => x.id === state.current.id);
     if (idx >= 0) state.projects[idx] = state.current;
+    recordProjectHistory(state.current);
     renderDrawer();
   }
 
@@ -2244,13 +2548,29 @@
       renderFleet();
     };
 
-    // Global keyboard UX: Esc closes open Aqua Sheet
+    // Global keyboard UX: Esc closes open Aqua Sheet; Cmd/Ctrl+Z Undo, Cmd+Shift+Z / Ctrl+Y Redo, Cmd/Ctrl+S Save
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && $("sheet-backdrop").classList.contains("open")) {
         closeSheet();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+        const k = (e.key || "").toLowerCase();
+        if (k === "z") {
+          e.preventDefault();
+          window.__htsShortcut(e.shiftKey ? "redo" : "undo");
+        } else if (k === "y" && e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          window.__htsShortcut("redo");
+        } else if (k === "s") {
+          e.preventDefault();
+          window.__htsShortcut("save");
+        }
       }
     });
 
+    if ($("tb-undo")) $("tb-undo").onclick = () => undoProject();
+    if ($("tb-redo")) $("tb-redo").onclick = () => redoProject();
     $("tb-save").onclick = async () => { await persistCurrent(); setStatus("项目配置已保存至 project.json"); };
     $("btn-save-meta").onclick = async () => { await persistCurrent(); setStatus("主题信息已保存"); };
     $("tb-validate").onclick = runValidate;
@@ -2289,6 +2609,7 @@
               body: JSON.stringify({ data_url: reader.result, filename: file.name }),
             });
             state.current = res.project;
+            recordProjectHistory(state.current);
             renderCurrentProject();
             setStatus(`已替换 BGM 音频源：${file.name}（可直接点试听，构建时将重新压制）`);
           } catch (err) {
@@ -2312,6 +2633,7 @@
               body: JSON.stringify({ data_url: reader.result, filename: file.name, slot: "bottom" }),
             });
             state.current = res.project;
+            recordProjectHistory(state.current);
             state.live3dsBot = true;
             renderCurrentProject();
             setStatus(res.analysis?.label || `已替换下屏静图：${file.name}`);
@@ -2392,9 +2714,40 @@
     };
     $("sel-3ds-mode").onchange = () => {
       sync3dsModeControls();
+      renderPortraitPagesStrip();
       update3dsPreviewImages();
       persistCurrent(true);
     };
+    if ($("sel-3ds-portrait-scroll")) {
+      $("sel-3ds-portrait-scroll").onchange = () => persistCurrent(true);
+    }
+    if ($("btn-3ds-portrait-add")) {
+      $("btn-3ds-portrait-add").onclick = async () => {
+        if (!state.current) return;
+        saveActivePortraitPageFromControls();
+        const pages = ensurePortraitPages(state.current);
+        if (pages.length >= 3) {
+          setStatus("3DS 硬件上限为 3 页跨转轴画面");
+          return;
+        }
+        const dur = Math.max(30, state.current.source?.duration_sec || 240);
+        const last = pages[pages.length - 1] || { time_sec: 15.0 };
+        const nextT = Math.min(Math.max(0, dur - 1), Math.round((numOr(last.time_sec, 15.0) + 22.0) * 10) / 10);
+        pages.push({
+          image_override: "",
+          time_sec: nextT,
+          offset_x: 0.0,
+          offset_y: 0.0,
+          zoom: 1.0,
+        });
+        state.portraitPageIdx = pages.length - 1;
+        state.live3dsTop = true;
+        state.live3dsBot = true;
+        await persistCurrent(true);
+        selectPortraitPage(state.portraitPageIdx);
+        setStatus(`已新增第 ${pages.length} 页跨转轴画面（可点「导入长图」或拖时间轴选帧）`);
+      };
+    }
     if ($("sel-3ds-pan-style")) {
       $("sel-3ds-pan-style").onchange = () => {
         if (state.current?.source?.video_path) state.live3dsTop = true;
@@ -2542,8 +2895,15 @@
         vid.classList.add("active");
         seekVideoExact(vid, t);
       } else {
-        // On release / typed input: lock in exact backend RGB565 / SlowScroll panorama PNG
-        const isMirrorSlow = which === "top" && ($("sel-3ds-mode")?.value === "slowscroll");
+        // On release / typed input: lock in exact backend RGB565 / SlowScroll / Portrait Hinge PNG
+        const curMode = $("sel-3ds-mode")?.value || "slowscroll";
+        if (which === "top" && curMode === "portrait_hinge") {
+          saveActivePortraitPageFromControls();
+          update3dsPreviewImages();
+          if (save) persistCurrent(true);
+          return;
+        }
+        const isMirrorSlow = which === "top" && curMode === "slowscroll";
         const url = isMirrorSlow ? build3dsSlowscrollUrl(state.current.id) : build3dsFrameUrl(state.current.id, t, which);
         const loader = new Image();
         loader.onload = () => {
@@ -2711,7 +3071,11 @@
       syncXyControlsUI();
       applyDeltaTransformOnly();
       pumpXyLiveRender(commit);
-      if (commit) persistCurrent(true);
+      if (commit) {
+        persistCurrent(true).then(() => {
+          if (isPortrait) renderPortraitPagesStrip();
+        });
+      }
     }
 
     if ($("btn-3ds-auto-frame")) {
@@ -2720,11 +3084,17 @@
         setStatus("正在识别图片比例与视觉主体，自动避开当前机型转轴...");
         try {
           const hinge = Number($("sld-3ds-hinge")?.value || 66);
+          const isHinge = ($("sel-3ds-mode")?.value || "") === "portrait_hinge";
           const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/auto_frame`, {
             method: "POST",
-            body: JSON.stringify({ hinge_gap_px: hinge, top_time_sec: Number($("sld-3ds-top")?.value || 15) }),
+            body: JSON.stringify({
+              hinge_gap_px: hinge,
+              top_time_sec: Number($("sld-3ds-top")?.value || 15),
+              page_idx: isHinge ? state.portraitPageIdx : null,
+            }),
           });
           state.current = res.project;
+          recordProjectHistory(state.current);
           state.live3dsTop = true;
           state.live3dsBot = true;
           renderCurrentProject();
@@ -2740,6 +3110,7 @@
       $("inp-3ds-portrait-file").onchange = async (e) => {
         const file = e.target.files?.[0];
         if (!file || !state.current) return;
+        const isHinge = ($("sel-3ds-mode")?.value || "") === "portrait_hinge";
         setStatus(`正在导入完整原图 ${file.name}（绝不预切分）并识别构图...`);
         const reader = new FileReader();
         reader.onload = async () => {
@@ -2747,13 +3118,19 @@
             const hinge = Number($("sld-3ds-hinge")?.value || 66);
             const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/upload_portrait`, {
               method: "POST",
-              body: JSON.stringify({ data_url: reader.result, filename: file.name, hinge_gap_px: hinge }),
+              body: JSON.stringify({
+                data_url: reader.result,
+                filename: file.name,
+                hinge_gap_px: hinge,
+                page_idx: isHinge ? state.portraitPageIdx : null,
+              }),
             });
             state.current = res.project;
+            recordProjectHistory(state.current);
             state.live3dsTop = true;
             state.live3dsBot = true;
             renderCurrentProject();
-            setStatus(`已载入完整原图：${res.analysis?.label || file.name}`);
+            setStatus(`已载入完整原图${isHinge ? `（第 ${state.portraitPageIdx + 1} 页）` : ""}：${res.analysis?.label || file.name}`);
           } catch (err) {
             setStatus(`导入失败：${err.message}`);
           }
@@ -3067,11 +3444,23 @@
       r = Math.max(0, Math.min(rows - 1, r + dy));
       state.hwCursor = r * cols + c;
       if (dx !== 0) {
+        const curMode = $("sel-3ds-mode")?.value || "slowscroll";
+        // In Multi-Page Portrait Hinge, D-Pad ←/→ flips cross-hinge pages 1 <-> 2 <-> 3 smoothly!
+        if (curMode === "portrait_hinge" && state.current) {
+          const pages = ensurePortraitPages(state.current);
+          if (pages.length >= 2) {
+            const nextIdx = (state.portraitPageIdx + (dx > 0 ? 1 : pages.length - 1)) % pages.length;
+            selectPortraitPage(nextIdx);
+            if (state.hwBannerMode !== 4) state.hwBannerMode = 0;
+            window.render3dsInteractiveGrid();
+            return;
+          }
+        }
         state.hwScrollPct = Math.max(0, Math.min(100, state.hwScrollPct + dx * 25));
         window.apply3dsTopPan();
         // Also flip multi-frame bottom screen (PageScroll 1->2->3 / BounceScroll 1->2->3->2) in BOTH built & live modes!
         const botMode = $("sel-3ds-bot-mode")?.value || "single";
-        if (botMode !== "single" && state.current && $("sel-3ds-mode")?.value !== "portrait_hinge") {
+        if (botMode !== "single" && state.current && curMode !== "portrait_hinge") {
           if (botMode === "bouncescroll") {
             const seq = [0, 1, 2, 1];
             state.hwBotBounceStep = (state.hwBotBounceStep + (dx > 0 ? 1 : 3)) % 4;

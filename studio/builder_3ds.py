@@ -210,6 +210,86 @@ def compose_portrait_hinge_pair(
     return top_412, bot_320
 
 
+def _crossfade_strip(left_im: Image.Image, right_im: Image.Image, width: int) -> Image.Image:
+    """Create a smooth horizontal cross-fade bridge of given width between right edge of left_im and left edge of right_im."""
+    h = left_im.height
+    w = max(1, int(width))
+    # Mirror-extend edges so the bridge has natural texture instead of flat stretched stripes
+    lw = min(left_im.width, w)
+    rw = min(right_im.width, w)
+    l_seg = ImageOps.mirror(left_im.crop((left_im.width - lw, 0, left_im.width, h))).resize((w, h), Image.Resampling.BILINEAR)
+    r_seg = ImageOps.mirror(right_im.crop((0, 0, rw, h))).resize((w, h), Image.Resampling.BILINEAR)
+    la = np.asarray(l_seg, dtype=np.float32)
+    ra = np.asarray(r_seg, dtype=np.float32)
+    t = np.linspace(0.0, 1.0, w, dtype=np.float32)[None, :, None]
+    out = la * (1.0 - t) + ra * t
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8), "RGB")
+
+
+def compose_portrait_hinge_multipage(
+    page_items: List[Tuple[Image.Image, float, float, float]],
+    hinge_gap_px: int = 66,
+    accent_rgb: Tuple[int, int, int] = (38, 247, 217),
+    dark_rgb: Tuple[int, int, int] = (12, 10, 28),
+    scroll_mode: str = "slowscroll",
+) -> Tuple[Image.Image, Image.Image, Image.Image, Image.Image]:
+    """Compose a 2- or 3-page continuous cross-hinge 3DS theme with 0px hinge alignment on every page.
+    Returns (top_1008x240, bot_960_or_1008x240, preview_top_400x240, preview_bot_320x240).
+    Hardware alignment math:
+      - Top slowscroll (1008x240): p=0 -> [0..400], p=0.5 -> [304..704], p=1.0 -> [608..1008]
+      - Bot slowscroll (1008x240): p=0 -> [0..320], p=0.5 -> [344..664], p=1.0 -> [688..1008]
+        (320 + 24 + 320 + 24 + 320 = 1008 -> ZERO overlap, exact 1:1 vertical continuity on all 3 pages!)
+      - Bot pagescroll/bouncescroll (960x240): [0..320], [320..640], [640..960]
+    """
+    pairs: List[Tuple[Image.Image, Image.Image]] = []
+    for im, ox, oy, zm in page_items[:3]:
+        t412, b320 = compose_portrait_hinge_pair(im, hinge_gap_px, ox, oy, zm, accent_rgb, dark_rgb)
+        t400 = t412.crop((0, 0, 400, 240))
+        bv = _veil_bottom(b320, dark_rgb, accent_rgb, alpha=0.14)
+        pairs.append((t400, bv))
+
+    n = len(pairs)
+    top_pan = Image.new("RGB", (1008, 240), dark_rgb)
+    if n == 2:
+        top_pan.paste(pairs[0][0], (0, 0))
+        top_pan.paste(pairs[1][0], (608, 0))
+        bridge = _crossfade_strip(pairs[0][0], pairs[1][0], 208)
+        top_pan.paste(bridge, (400, 0))
+    else:
+        # 3 pages: paste P0 @ 0, feather P1 @ 304 across [328..376], feather P2 @ 608 across [632..680]
+        top_pan.paste(pairs[0][0], (0, 0))
+        for idx, x0 in ((1, 304), (2, 608)):
+            mask = Image.new("L", (400, 240), 255)
+            mp = mask.load()
+            # Keep left 24px pure previous page, feather smoothly over next 48px (outside central 320px core)
+            for x in range(72):
+                v = 0 if x < 24 else int(round(255 * (x - 24) / 47.0))
+                for y in range(240):
+                    mp[x, y] = v
+            top_pan.paste(pairs[idx][0], (x0, 0), mask)
+
+    sm = (scroll_mode or "slowscroll").lower()
+    if sm in ("pagescroll", "bouncescroll"):
+        bot_pan = Image.new("RGB", (960, 240), dark_rgb)
+        bot_pan.paste(pairs[0][1], (0, 0))
+        bot_pan.paste(pairs[1][1], (320, 0))
+        bot_pan.paste(pairs[2][1] if n >= 3 else (pairs[0][1] if sm == "bouncescroll" else pairs[1][1]), (640, 0))
+    else:
+        bot_pan = Image.new("RGB", (1008, 240), dark_rgb)
+        if n == 2:
+            bot_pan.paste(pairs[0][1], (0, 0))
+            bot_pan.paste(pairs[1][1], (688, 0))
+            bot_pan.paste(_crossfade_strip(pairs[0][1], pairs[1][1], 368), (320, 0))
+        else:
+            bot_pan.paste(pairs[0][1], (0, 0))
+            bot_pan.paste(_crossfade_strip(pairs[0][1], pairs[1][1], 24), (320, 0))
+            bot_pan.paste(pairs[1][1], (344, 0))
+            bot_pan.paste(_crossfade_strip(pairs[1][1], pairs[2][1], 24), (664, 0))
+            bot_pan.paste(pairs[2][1], (688, 0))
+
+    return top_pan, bot_pan, pairs[0][0], pairs[0][1]
+
+
 def analyze_image_framing(src_im: Image.Image, hinge_gap_px: int = 66) -> Dict[str, Any]:
     """Lightweight computer-vision aspect & hinge-avoidance framing analyzer (zero external AI)."""
     im = src_im.convert("RGB")
@@ -617,21 +697,58 @@ def build_3ds_theme(
     bot_zm = float(cfg.get("bottom_zoom", 1.0) or 1.0)
 
     if mode == "portrait_hinge":
-        # Continuous dual-screen vertical portrait with physical hinge gap & unified X/Y/Zoom framing
-        if top_src_path != bot_src_path and top_src_path.name == "top.png":
-            # Fallback if only pre-sliced top+bottom exist: stitch vertically first so continuity is preserved!
-            stitched = Image.new("RGB", (400, 480), dark_rgb)
-            stitched.paste(ImageOps.fit(top_im_raw, (400, 240), method=Image.Resampling.LANCZOS), (0, 0))
-            stitched.paste(ImageOps.fit(bot_im_raw, (320, 240), method=Image.Resampling.LANCZOS), (40, 240))
-            top_412, bot_320 = compose_portrait_hinge_pair(stitched, hinge_gap, top_ox, top_oy, top_zm, accent_rgb, dark_rgb)
+        # Continuous dual-screen vertical portrait (1 to 3 pages) with physical hinge gap & unified X/Y/Zoom framing
+        p_pages = cfg.get("portrait_pages")
+        if isinstance(p_pages, list) and len(p_pages) >= 2:
+            p_scroll = (cfg.get("portrait_scroll_mode") or "slowscroll").lower()
+            if p_scroll not in ("slowscroll", "pagescroll", "bouncescroll"):
+                p_scroll = "slowscroll"
+            page_items: List[Tuple[Image.Image, float, float, float]] = []
+            for pi, pspec in enumerate(p_pages[:3]):
+                ov_p = Path((pspec.get("image_override") or "").strip())
+                im_p = None
+                if ov_p.is_file():
+                    with Image.open(ov_p) as fim:
+                        im_p = fim.convert("RGB")
+                elif vid_path.is_file():
+                    pt = float(pspec.get("time_sec", cfg.get("top_time_sec", 15.0)))
+                    fp_p = bdir / f"raw_portrait_p{pi}.png"
+                    _log(f"Extracting Portrait Hinge page {pi + 1}/{min(3, len(p_pages))} @ {pt:.1f}s...")
+                    extract_frame(vid_path, pt, fp_p, 1280, 720)
+                    with Image.open(fp_p) as fim:
+                        im_p = fim.convert("RGB")
+                else:
+                    im_p = top_im_raw
+                if cfg.get("top_crop_subtitle"):
+                    im_p = _crop_subtitle_band(im_p)
+                page_items.append((
+                    im_p,
+                    float(pspec.get("offset_x", top_ox if pi == 0 else 0.0) or 0.0),
+                    float(pspec.get("offset_y", top_oy if pi == 0 else 0.0) or 0.0),
+                    float(pspec.get("zoom", top_zm if pi == 0 else 1.0) or 1.0),
+                ))
+            top_pan, bot_pan, top_400_prev, bot_320 = compose_portrait_hinge_multipage(
+                page_items, hinge_gap, accent_rgb, dark_rgb, scroll_mode=p_scroll
+            )
+            top_tex = _pad_pow2(top_pan, 1024, 256)
+            bot_tex = _pad_pow2(bot_pan, 1024, 256)
+            top_frame_type = "slowscroll"
+            bot_frame_type = p_scroll
         else:
-            top_412, bot_320 = compose_portrait_hinge_pair(top_im_raw, hinge_gap, top_ox, top_oy, top_zm, accent_rgb, dark_rgb)
-            bot_320 = _veil_bottom(bot_320, dark_rgb, accent_rgb, alpha=0.14)
-        top_tex = _pad_pow2(top_412, 512, 256)
-        bot_tex = _pad_pow2(bot_320, 512, 256)
-        top_400_prev = top_412.crop((0, 0, 400, 240))
-        top_frame_type = "single"
-        bot_frame_type = "single"
+            if top_src_path != bot_src_path and top_src_path.name == "top.png":
+                # Fallback if only pre-sliced top+bottom exist: stitch vertically first so continuity is preserved!
+                stitched = Image.new("RGB", (400, 480), dark_rgb)
+                stitched.paste(ImageOps.fit(top_im_raw, (400, 240), method=Image.Resampling.LANCZOS), (0, 0))
+                stitched.paste(ImageOps.fit(bot_im_raw, (320, 240), method=Image.Resampling.LANCZOS), (40, 240))
+                top_412, bot_320 = compose_portrait_hinge_pair(stitched, hinge_gap, top_ox, top_oy, top_zm, accent_rgb, dark_rgb)
+            else:
+                top_412, bot_320 = compose_portrait_hinge_pair(top_im_raw, hinge_gap, top_ox, top_oy, top_zm, accent_rgb, dark_rgb)
+                bot_320 = _veil_bottom(bot_320, dark_rgb, accent_rgb, alpha=0.14)
+            top_tex = _pad_pow2(top_412, 512, 256)
+            bot_tex = _pad_pow2(bot_320, 512, 256)
+            top_400_prev = top_412.crop((0, 0, 400, 240))
+            top_frame_type = "single"
+            bot_frame_type = "single"
     elif mode == "single":
         top_412 = fit_with_transform(top_im_raw, 412, 240, top_ox, top_oy, top_zm, dark_rgb)
         top_tex = _pad_pow2(top_412, 512, 256)

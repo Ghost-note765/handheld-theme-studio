@@ -152,6 +152,7 @@ final class StudioAppDelegate: NSObject, NSApplicationDelegate, WKNavigationDele
         let appMenuItem = NSMenuItem()
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "Save Project", action: #selector(triggerSave), keyEquivalent: "s")
         appMenu.addItem(withTitle: "Reload Window", action: #selector(reloadPage), keyEquivalent: "r")
         appMenu.addItem(withTitle: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: "b")
         appMenu.addItem(NSMenuItem.separator())
@@ -161,7 +162,9 @@ final class StudioAppDelegate: NSObject, NSApplicationDelegate, WKNavigationDele
         let editMenuItem = NSMenuItem()
         mainMenu.addItem(editMenuItem)
         let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Undo", action: #selector(triggerUndo), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "Redo", action: #selector(triggerRedo), keyEquivalent: "Z")
+        editMenu.addItem(NSMenuItem.separator())
         editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
         editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
@@ -283,6 +286,18 @@ final class StudioAppDelegate: NSObject, NSApplicationDelegate, WKNavigationDele
 
     @objc func openInBrowser() {{
         NSWorkspace.shared.open(serverURL)
+    }}
+
+    @objc func triggerUndo() {{
+        webView?.evaluateJavaScript("window.__htsShortcut && window.__htsShortcut('undo')", completionHandler: nil)
+    }}
+
+    @objc func triggerRedo() {{
+        webView?.evaluateJavaScript("window.__htsShortcut && window.__htsShortcut('redo')", completionHandler: nil)
+    }}
+
+    @objc func triggerSave() {{
+        webView?.evaluateJavaScript("window.__htsShortcut && window.__htsShortcut('save')", completionHandler: nil)
     }}
 
     // Open external target="_blank" links (e.g. GitHub credits) in default system browser
