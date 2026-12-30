@@ -25,6 +25,10 @@
       top: { ox: 0, oy: 0, zoom: 1.0 },
       bot: { ox: 0, oy: 0, zoom: 1.0 },
     },
+    xyBaked: {
+      top: { ox: 0, oy: 0, zoom: 1.0 },
+      bot: { ox: 0, oy: 0, zoom: 1.0 },
+    },
   };
 
   // Authentic official 3DS / 2DS family shell colorways + real-world millimeter-derived physical hinge gap (in 3DS pixels, where screen height = 240px)
@@ -933,6 +937,10 @@
       const vb = $("vid-3ds-bot");
       if (vt) vt.classList.remove("active");
       if (vb) vb.classList.remove("active");
+      if ($("img-3ds-top")) { $("img-3ds-top").style.transform = ""; $("img-3ds-top").style.transformOrigin = ""; }
+      if ($("img-3ds-bot")) { $("img-3ds-bot").style.transform = ""; $("img-3ds-bot").style.transformOrigin = ""; }
+      state.xyBaked.top = { ...state.xy3ds.top };
+      state.xyBaked.bot = { ...state.xy3ds.top };
       scrub3dsTop(build3dsPortraitPairUrl(p.id, "top"), true);
       scrub3dsBot(build3dsPortraitPairUrl(p.id, "bot"), true);
       if (window.apply3dsTopPan) window.apply3dsTopPan();
@@ -941,9 +949,12 @@
     }
 
     let topSrcForStrip = "";
+    if ($("img-3ds-top")) { $("img-3ds-top").style.transform = ""; $("img-3ds-top").style.transformOrigin = ""; }
+    if ($("img-3ds-bot")) { $("img-3ds-bot").style.transform = ""; $("img-3ds-bot").style.transformOrigin = ""; }
     if (useTopLive) {
       const vt = $("vid-3ds-top");
       if (vt) vt.classList.remove("active");
+      state.xyBaked.top = { ...state.xy3ds.top };
       if (hasVideo && mode === "slowscroll") {
         topSrcForStrip = build3dsSlowscrollUrl(p.id);
         scrub3dsTop(topSrcForStrip, true);
@@ -954,6 +965,7 @@
     } else if (hasBuilt) {
       const vt = $("vid-3ds-top");
       if (vt) vt.classList.remove("active");
+      state.xyBaked.top = { ox: 0, oy: 0, zoom: 1.0 };
       // Load full panoramic 1008x240 top.png so D-Pad / drag genuinely SlowScrolls!
       topSrcForStrip = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top_pan`;
       $("img-3ds-top").src = topSrcForStrip;
@@ -967,10 +979,12 @@
     if (useBotLive) {
       const vb = $("vid-3ds-bot");
       if (vb) vb.classList.remove("active");
+      state.xyBaked.bot = { ...state.xy3ds.bot };
       scrub3dsBot(build3dsFrameUrl(p.id, $("sld-3ds-bot").value || 45, "bot"), true);
     } else if (hasBuilt) {
       const vb = $("vid-3ds-bot");
       if (vb) vb.classList.remove("active");
+      state.xyBaked.bot = { ox: 0, oy: 0, zoom: 1.0 };
       $("img-3ds-bot").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot`;
     }
   }
@@ -1706,9 +1720,17 @@
     };
     $("sld-3ds-hinge").oninput = () => {
       applyPhysicalHingeHeight($("sld-3ds-hinge").value);
+      if ($("sel-3ds-mode")?.value === "portrait_hinge") {
+        pumpXyLiveRender(false);
+      }
     };
     $("sld-3ds-hinge").onchange = () => {
-      update3dsPreviewImages();
+      applyPhysicalHingeHeight($("sld-3ds-hinge").value);
+      if ($("sel-3ds-mode")?.value === "portrait_hinge") {
+        pumpXyLiveRender(true);
+      } else {
+        update3dsPreviewImages();
+      }
       persistCurrent();
     };
     $("sel-3ds-mode").onchange = () => {
@@ -1831,49 +1853,58 @@
       persistCurrent();
     };
 
-    // --- 3DS Image Framing X / Y / Zoom Controls (60fps CSS preview while dragging -> exact backend render on release) ---
-    function apply3dsXyChange(commit) {
+    // --- 3DS Image Framing X / Y / Zoom Controls (Zero-jump delta CSS + live backend render pump!) ---
+    let xyInFlight = false;
+    let xyPending = false;
+    let xyPendingCommit = false;
+
+    function pumpXyLiveRender(isFinal) {
+      if (!state.current) return;
+      if (xyInFlight) {
+        xyPending = true;
+        if (isFinal) xyPendingCommit = true;
+        return;
+      }
+      xyInFlight = true;
       const mode = $("sel-3ds-mode")?.value || "slowscroll";
       const isPortrait = mode === "portrait_hinge";
       const t = isPortrait ? "top" : (state.xyTarget === "bot" ? "bot" : "top");
-      const ox = Number($("sld-3ds-ox")?.value || 0);
-      const oy = Number($("sld-3ds-oy")?.value || 0);
-      const zoom = Number($("sld-3ds-zoom")?.value || 100) / 100.0;
-      state.xy3ds[t] = { ox, oy, zoom };
-      syncXyControlsUI();
-
+      const snap = { ...state.xy3ds[t] };
       const imgTop = $("img-3ds-top");
       const imgBot = $("img-3ds-bot");
-      if (!commit) {
-        const tf = `translate(${(ox * 0.35).toFixed(2)}%, ${(oy * 0.35).toFixed(2)}%) scale(${zoom.toFixed(3)})`;
-        if (isPortrait) {
-          // Move BOTH screens in locked unison while dragging so top-bottom continuity never breaks!
-          if (imgTop) { imgTop.style.transition = "none"; imgTop.style.transform = tf; }
-          if (imgBot) { imgBot.style.transition = "none"; imgBot.style.transform = tf; }
-        } else {
-          const img = t === "top" ? imgTop : imgBot;
-          if (img) { img.style.transition = "none"; img.style.transform = tf; }
+
+      const finishCycle = () => {
+        xyInFlight = false;
+        if (xyPending) {
+          const runFinal = xyPendingCommit;
+          xyPending = false;
+          xyPendingCommit = false;
+          pumpXyLiveRender(runFinal);
         }
-        return;
-      }
-      if (!state.current) return;
+      };
+
       if (isPortrait) {
         state.live3dsTop = true;
         state.live3dsBot = true;
         const uTop = build3dsPortraitPairUrl(state.current.id, "top");
         const uBot = build3dsPortraitPairUrl(state.current.id, "bot");
         let done = 0;
-        const finishPair = () => {
+        const onBoth = () => {
           done += 1;
           if (done < 2) return;
-          if (imgTop) { imgTop.style.transform = ""; imgTop.style.transition = ""; imgTop.src = uTop; }
-          if (imgBot) { imgBot.style.transform = ""; imgBot.style.transition = ""; imgBot.src = uBot; }
+          state.xyBaked.top = snap;
+          state.xyBaked.bot = snap;
+          if (imgTop) { imgTop.style.transition = "none"; imgTop.style.transform = ""; imgTop.style.transformOrigin = ""; imgTop.src = uTop; }
+          if (imgBot) { imgBot.style.transition = "none"; imgBot.style.transform = ""; imgBot.style.transformOrigin = ""; imgBot.src = uBot; }
+          // Re-apply any tiny delta accumulated while this frame was in flight!
+          applyDeltaTransformOnly();
+          finishCycle();
         };
-        const l1 = new Image(); l1.onload = finishPair; l1.onerror = finishPair; l1.src = uTop;
-        const l2 = new Image(); l2.onload = finishPair; l2.onerror = finishPair; l2.src = uBot;
-        persistCurrent();
+        const l1 = new Image(); l1.onload = onBoth; l1.onerror = onBoth; l1.src = uTop;
+        const l2 = new Image(); l2.onload = onBoth; l2.onerror = onBoth; l2.src = uBot;
         return;
       }
+
       const img = t === "top" ? imgTop : imgBot;
       if (t === "top") state.live3dsTop = true;
       else state.live3dsBot = true;
@@ -1883,15 +1914,84 @@
         : build3dsFrameUrl(state.current.id, t === "top" ? ($("sld-3ds-top").value || 15) : ($("sld-3ds-bot").value || 45), t);
       const loader = new Image();
       loader.onload = () => {
+        state.xyBaked[t] = snap;
         if (img) {
+          img.style.transition = "none";
           img.style.transform = "";
-          img.style.transition = "";
+          img.style.transformOrigin = "";
           img.src = url;
         }
         if (t === "top" && $("img-3ds-pan-strip")) $("img-3ds-pan-strip").src = url;
+        applyDeltaTransformOnly();
+        finishCycle();
       };
+      loader.onerror = finishCycle;
       loader.src = url;
-      persistCurrent();
+    }
+
+    function applyDeltaTransformOnly() {
+      const mode = $("sel-3ds-mode")?.value || "slowscroll";
+      const isPortrait = mode === "portrait_hinge";
+      const t = isPortrait ? "top" : (state.xyTarget === "bot" ? "bot" : "top");
+      const cur = state.xy3ds[t] || { ox: 0, oy: 0, zoom: 1.0 };
+      const baked = state.xyBaked[t] || { ox: 0, oy: 0, zoom: 1.0 };
+      const dOx = cur.ox - baked.ox;
+      const dOy = cur.oy - baked.oy;
+      const dZoom = cur.zoom / Math.max(0.01, baked.zoom);
+      const isIdentity = Math.abs(dOx) < 0.05 && Math.abs(dOy) < 0.05 && Math.abs(dZoom - 1.0) < 0.002;
+
+      const imgTop = $("img-3ds-top");
+      const imgBot = $("img-3ds-bot");
+      if (isPortrait) {
+        if (isIdentity) {
+          if (imgTop) { imgTop.style.transform = ""; imgTop.style.transformOrigin = ""; }
+          if (imgBot) { imgBot.style.transform = ""; imgBot.style.transformOrigin = ""; }
+          return;
+        }
+        const hinge = Number($("sld-3ds-hinge")?.value || 66);
+        const totalH = 480 + hinge;
+        // Exact pixel-matched delta relative to each 240px screen & unified hinge transform origin!
+        const dyPct = dOy * 0.35 * (totalH / 240);
+        const dxTopPct = dOx * 0.35;
+        const dxBotPct = dOx * 0.35 * (400 / 320);
+        const origTopY = ((240 + hinge / 2) / 240) * 100;
+        const origBotY = ((-hinge / 2) / 240) * 100;
+        if (imgTop) {
+          imgTop.style.transition = "none";
+          imgTop.style.transformOrigin = `50% ${origTopY.toFixed(1)}%`;
+          imgTop.style.transform = `translate(${dxTopPct.toFixed(2)}%, ${dyPct.toFixed(2)}%) scale(${dZoom.toFixed(4)})`;
+        }
+        if (imgBot) {
+          imgBot.style.transition = "none";
+          imgBot.style.transformOrigin = `50% ${origBotY.toFixed(1)}%`;
+          imgBot.style.transform = `translate(${dxBotPct.toFixed(2)}%, ${dyPct.toFixed(2)}%) scale(${dZoom.toFixed(4)})`;
+        }
+      } else {
+        const img = t === "top" ? imgTop : imgBot;
+        if (!img) return;
+        if (isIdentity) {
+          img.style.transform = "";
+          img.style.transformOrigin = "";
+          return;
+        }
+        img.style.transition = "none";
+        img.style.transformOrigin = "50% 50%";
+        img.style.transform = `translate(${(dOx * 0.35).toFixed(2)}%, ${(dOy * 0.35).toFixed(2)}%) scale(${dZoom.toFixed(4)})`;
+      }
+    }
+
+    function apply3dsXyChange(commit) {
+      const mode = $("sel-3ds-mode")?.value || "slowscroll";
+      const isPortrait = mode === "portrait_hinge";
+      const t = isPortrait ? "top" : (state.xyTarget === "bot" ? "bot" : "top");
+      const ox = Number($("sld-3ds-ox")?.value || 0);
+      const oy = Number($("sld-3ds-oy")?.value || 0);
+      const zoom = Number($("sld-3ds-zoom")?.value || 100) / 100.0;
+      state.xy3ds[t] = { ox, oy, zoom };
+      syncXyControlsUI();
+      applyDeltaTransformOnly();
+      pumpXyLiveRender(commit);
+      if (commit) persistCurrent();
     }
 
     if ($("btn-3ds-auto-frame")) {
