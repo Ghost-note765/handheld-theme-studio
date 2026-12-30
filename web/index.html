@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
-  <link rel="stylesheet" href="/aqua.css?v=1.0.3" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.4" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -184,9 +184,10 @@
 
             <div class="aqua-group">
               <div class="aqua-group-title">
-                <span>2. 时间轴胶片抽帧（点按钮直接指定为 3DS 上/下屏 或 PSV 任意页）</span>
+                <span>2. 成品双平台总览 / 时间轴胶片抽帧</span>
                 <span style="font-size:11px; font-weight:400; color:#555;" id="filmstrip-summary">尚未抽帧</span>
               </div>
+              <div id="showcase-area"></div>
               <div class="filmstrip-grid" id="filmstrip-grid"></div>
             </div>
           </div>
@@ -406,6 +407,7 @@
                   <option value="lcd">PSV 2000 LCD（柔和中性屏）</option>
                   <option value="raw">原始无屏幕滤镜</option>
                 </select>
+                <label><input type="checkbox" id="chk-psv-animate" checked /> 动态播放 VTV 成品循环</label>
                 <label><input type="checkbox" id="chk-psv-vtvsim" checked /> VTV1 256色 + 实机分辨率模拟</label>
                 <label><input type="checkbox" id="chk-psv-hud" checked /> 叠加 LiveArea 气泡与顶栏</label>
               </div>
@@ -493,6 +495,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.3"></script>
+  <script src="/app.js?v=1.0.4"></script>
 </body>
 </html>

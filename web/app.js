@@ -218,48 +218,93 @@
   }
 
   function renderFilmstrip(p) {
+    const showcase = $("showcase-area");
     const grid = $("filmstrip-grid");
     const strip = p.source?.filmstrip || [];
-    if (!strip.length) {
-      const has3ds = !!p.build?.preview_3ds_path;
-      const hasPsv = !!p.build?.dir_psv_path;
-      const hasVid = !!p.source?.video_path;
-      $("filmstrip-summary").textContent = hasVid
-        ? "已关联本地视频，可点上方「解析片源 & 自动选帧」抽 24 帧，或直接点下方卡片进 3DS / PSV 工位"
-        : has3ds || hasPsv
-        ? "已有成品主题，点击下方预览卡片直接进入 3DS / PSV 工位精调或安检"
-        : "粘贴 YouTube / B站链接或本地视频路径后开始";
-      if (has3ds || hasPsv) {
-        grid.innerHTML = `
-          ${has3ds ? `
-          <div class="film-card" style="cursor:pointer;" id="card-jump-3ds">
-            <div class="film-thumb-wrap" style="aspect-ratio:4/3; background:#141820;">
-              <img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds&ts=${Date.now()}" style="object-fit:contain;" alt="3DS Preview" />
-              <span class="film-time-badge">3DS 成品</span>
+    const has3ds = !!p.build?.preview_3ds_path;
+    const hasPsv = !!p.build?.dir_psv_path;
+    const hasVid = !!p.source?.video_path;
+    const psvPages = (p.theme_psv?.pages || []).length || 7;
+
+    if (has3ds || hasPsv) {
+      const thumbsHtml = hasPsv
+        ? Array.from({ length: Math.min(psvPages, 7) }, (_, i) => {
+            const pnum = i + 1;
+            return `<div class="mini-psv-thumb ${pnum === 1 ? "active" : ""}" data-psv-p="${pnum}" title="切换预览 Page ${pnum}">
+              <img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_p${pnum}" alt="P${pnum}" />
+            </div>`;
+          }).join("")
+        : "";
+
+      showcase.innerHTML = `
+        <div class="showcase-grid" style="margin-bottom:${strip.length ? "14px" : "0"};">
+          <div class="showcase-card">
+            <div class="showcase-head">
+              <span>Nintendo 3DS 双屏成品预览</span>
+              <button class="aqua-btn aqua-btn-small aqua-btn-primary" id="btn-sc-3ds">进入 3DS 工位</button>
             </div>
-            <div class="film-actions">
-              <span style="font-size:11px; font-weight:600;">3DS 双屏工位</span>
-              <button class="aqua-btn aqua-btn-small aqua-btn-primary">进入</button>
+            <div class="showcase-body">
+              ${
+                has3ds
+                  ? `<div class="mini-3ds-frame" id="frame-sc-3ds" title="点击进入 3DS 双屏工位">
+                      <div class="mini-3ds-top"><img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top" alt="3DS Top" /></div>
+                      <div class="mini-3ds-hinge"></div>
+                      <div class="mini-3ds-bot"><img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot" alt="3DS Bottom" /></div>
+                    </div>`
+                  : `<div class="showcase-empty">尚未构建 3DS 主题<br/>进入「3DS 双屏工位」选帧并构建即可生成</div>`
+              }
             </div>
-          </div>` : ""}
-          ${hasPsv ? `
-          <div class="film-card" style="cursor:pointer;" id="card-jump-psv">
-            <div class="film-thumb-wrap" style="background:#141820;">
-              <img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_p1&ts=${Date.now()}" alt="PSV Preview" />
-              <span class="film-time-badge">PSV ${(p.theme_psv?.pages || []).length || 7}页</span>
+          </div>
+
+          <div class="showcase-card">
+            <div class="showcase-head">
+              <span>PS Vita 动态壁纸成品预览${hasPsv ? `（${psvPages} 页 VTV 循环）` : ""}</span>
+              <button class="aqua-btn aqua-btn-small ${hasPsv ? "aqua-btn-primary" : ""}" id="btn-sc-psv">进入 PSV 工位</button>
             </div>
-            <div class="film-actions">
-              <span style="font-size:11px; font-weight:600;">PSV 动态壁纸</span>
-              <button class="aqua-btn aqua-btn-small aqua-btn-primary">进入</button>
+            <div class="showcase-body">
+              ${
+                hasPsv
+                  ? `<div class="mini-psv-frame" id="frame-sc-psv" title="点击进入 PSV 动态壁纸工位">
+                      <div class="mini-psv-screen">
+                        <img id="img-sc-psv-anim" src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_anim1" alt="PSV Animated Loop" />
+                        <span class="film-time-badge" id="lbl-sc-psv-page">Page 1 · VTV 动态循环</span>
+                      </div>
+                    </div>
+                    <div class="mini-psv-strip" id="strip-sc-psv">${thumbsHtml}</div>`
+                  : `<div class="showcase-empty">此主题为 <strong>3DS 专属竖屏壁纸</strong>，当前无 PSV 动态版。<br/>如需制作 PSV 版，填入视频源后进入「PSV 动态壁纸」即可生成。</div>`
+              }
             </div>
-          </div>` : ""}`;
-        const j3 = $("card-jump-3ds");
-        if (j3) j3.onclick = () => switchTab("3ds");
-        const jp = $("card-jump-psv");
-        if (jp) jp.onclick = () => switchTab("psv");
-      } else {
-        grid.innerHTML = "";
+          </div>
+        </div>`;
+
+      const go3 = () => switchTab("3ds");
+      const gop = () => switchTab("psv");
+      if ($("btn-sc-3ds")) $("btn-sc-3ds").onclick = go3;
+      if ($("frame-sc-3ds")) $("frame-sc-3ds").onclick = go3;
+      if ($("btn-sc-psv")) $("btn-sc-psv").onclick = gop;
+      if ($("frame-sc-psv")) $("frame-sc-psv").onclick = gop;
+      if ($("strip-sc-psv")) {
+        $("strip-sc-psv").querySelectorAll(".mini-psv-thumb").forEach((el) => {
+          el.onclick = () => {
+            const pn = el.dataset.psvP;
+            $("strip-sc-psv").querySelectorAll(".mini-psv-thumb").forEach((x) => x.classList.remove("active"));
+            el.classList.add("active");
+            $("img-sc-psv-anim").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_anim${pn}`;
+            $("lbl-sc-psv-page").textContent = `Page ${pn} · VTV 动态循环`;
+          };
+        });
       }
+    } else {
+      showcase.innerHTML = "";
+    }
+
+    if (!strip.length) {
+      $("filmstrip-summary").textContent = hasVid
+        ? "已关联片源；上方为成品实时预览，点「解析片源 & 自动选帧」可抽 24 帧微调"
+        : has3ds || hasPsv
+        ? "已加载现有成品预览（点右侧缩略图可切换 PSV 各页动态预览）"
+        : "粘贴 YouTube / B站链接或本地视频路径后开始";
+      grid.innerHTML = "";
       return;
     }
     const flashCnt = strip.filter((f) => f.is_flash).length;
@@ -459,8 +504,9 @@
     pages.forEach((pg, idx) => {
       const card = document.createElement("div");
       card.className = "psv-page-card";
+      const wantAnim = $("chk-psv-animate")?.checked !== false;
       const imgSrc = hasBuiltPsv
-        ? `/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_p${idx + 1}`
+        ? `/api/projects/${encodeURIComponent(p.id)}/preview?kind=${wantAnim ? "psv_anim" : "psv_p"}${idx + 1}`
         : hasVideo
         ? buildPsvFrameUrl(p.id, pg.start_sec || 0)
         : "";
@@ -944,6 +990,9 @@
     $("sel-psv-panel-filter").onchange = applyPsvFilterClasses;
     $("chk-psv-hud").onchange = applyPsvFilterClasses;
     $("chk-psv-vtvsim").onchange = () => {
+      if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
+    };
+    $("chk-psv-animate").onchange = () => {
       if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
     };
     $("sld-psv-gain").oninput = () => {

@@ -9,10 +9,12 @@ import mimetypes
 import os
 import re
 import shutil
+import struct
 import threading
 import time
 import traceback
 import uuid
+import zlib
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -315,6 +317,52 @@ class StudioHandler(BaseHTTPRequestHandler):
                     elif kind == "psv_lock" and psv_dir and psv_dir.is_dir():
                         fp = psv_dir / "preview_lockscreen.png"
                     elif psv_dir and psv_dir.is_dir():
+                        m_anim = re.fullmatch(r"psv_anim(\d{1,2})", kind)
+                        if m_anim:
+                            pnum = int(m_anim.group(1))
+                            vtv_name = "bg_loop.vtv" if pnum == 1 else f"bg_loop{pnum}.vtv"
+                            vtv_p = psv_dir / vtv_name
+                            if not vtv_p.is_file():
+                                self._send_json({"error": f"{vtv_name} not found"}, 404)
+                                return
+                            ckey = hashlib.md5(f"{vtv_p}:{vtv_p.stat().st_mtime_ns}:gif360".encode()).hexdigest()
+                            gif_out = CACHE_DIR / f"vtv_{ckey}.gif"
+                            if not gif_out.exists():
+                                with open(vtv_p, "rb") as vf:
+                                    hd = vf.read(32)
+                                    magic, rw, rh, rcnt, rfpsk, _, _, _, _ = struct.unpack("<4sHHIIIIII", hd)
+                                    if magic != b"VTV1" or rcnt <= 0:
+                                        self._send_json({"error": "Invalid VTV1 file"}, 500)
+                                        return
+                                    offs = struct.unpack(f"<{rcnt + 1}I", vf.read((rcnt + 1) * 4))
+                                    frames: List[Image.Image] = []
+                                    for fi in range(rcnt):
+                                        vf.seek(offs[fi])
+                                        chunk = vf.read(offs[fi + 1] - offs[fi])
+                                        dec = zlib.decompress(chunk[8:])
+                                        pal_rgba = dec[:1024]
+                                        pix = dec[1024 : 1024 + rw * rh]
+                                        im = Image.frombytes("P", (rw, rh), pix)
+                                        pal_rgb = []
+                                        for c in range(256):
+                                            pal_rgb.extend((pal_rgba[4 * c], pal_rgba[4 * c + 1], pal_rgba[4 * c + 2]))
+                                        im.putpalette(pal_rgb)
+                                        if rw > 360:
+                                            im = im.resize((360, int(round(rh * 360 / rw))), Image.Resampling.NEAREST)
+                                        frames.append(im)
+                                fps = max(1.0, rfpsk / 1000.0)
+                                dur_ms = max(40, int(round(1000.0 / fps)))
+                                frames[0].save(
+                                    gif_out,
+                                    format="GIF",
+                                    save_all=True,
+                                    append_images=frames[1:],
+                                    duration=dur_ms,
+                                    loop=0,
+                                    disposal=2,
+                                )
+                            self._send_file(gif_out, cache_sec=300)
+                            return
                         m_p = re.fullmatch(r"psv_p(\d{1,2})", kind)
                         if m_p:
                             pnum = int(m_p.group(1))

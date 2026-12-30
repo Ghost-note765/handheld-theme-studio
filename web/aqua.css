@@ -1248,3 +1248,137 @@ html, body {
   box-shadow: 0 2px 4px rgba(0,0,0,0.4);
 }
 
+/* --- Dual-Platform Showcase Cards (Tab 1 Overview) --- */
+.showcase-grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 0.92fr) minmax(340px, 1.08fr);
+  gap: 16px;
+  align-items: stretch;
+}
+.showcase-card {
+  background: #ffffff;
+  border: 1px solid #9faec2;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.09);
+  display: flex;
+  flex-direction: column;
+}
+.showcase-head {
+  padding: 7px 12px;
+  background: linear-gradient(180deg, #f8fbff 0%, #e4eef9 100%);
+  border-bottom: 1px solid #b5c6da;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: #163052;
+}
+.showcase-body {
+  flex: 1;
+  padding: 14px 16px;
+  background: linear-gradient(180deg, #edf2f8 0%, #e1e8f2 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.mini-3ds-frame {
+  background: linear-gradient(180deg, #fafbfd 0%, #e3e7ee 55%, #cfd5df 100%);
+  border: 1px solid #8c94a3;
+  border-radius: 13px;
+  padding: 10px 12px;
+  box-shadow: 0 6px 14px rgba(0,0,0,0.18), inset 0 1px 0 #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  max-width: 320px;
+  cursor: pointer;
+}
+.mini-3ds-top {
+  width: 100%;
+  aspect-ratio: 400 / 240;
+  background: #10141c;
+  border: 5px solid #181a20;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.mini-3ds-hinge {
+  width: 96%;
+  height: 14px;
+  margin: 5px 0;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #c6ccd6, #eff2f7 45%, #9ca4b3);
+  border: 1px solid #818998;
+}
+.mini-3ds-bot {
+  width: 80%;
+  aspect-ratio: 320 / 240;
+  background: #10141c;
+  border: 5px solid #181a20;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.mini-3ds-top img, .mini-3ds-bot img, .mini-psv-screen img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mini-psv-frame {
+  width: 100%;
+  max-width: 440px;
+  background: linear-gradient(180deg, #272b35 0%, #151820 55%, #0c0e13 100%);
+  border: 2px solid #484f5e;
+  border-radius: 26px;
+  padding: 12px 26px;
+  box-shadow: 0 8px 18px rgba(0,0,0,0.28), inset 0 1px 0 rgba(255,255,255,0.22);
+  cursor: pointer;
+}
+.mini-psv-screen {
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #0d1118;
+  border: 2px solid #050608;
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+.mini-psv-strip {
+  width: 100%;
+  max-width: 440px;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 5px;
+}
+.mini-psv-thumb {
+  aspect-ratio: 16 / 9;
+  border-radius: 3px;
+  overflow: hidden;
+  border: 1px solid #8fa0b5;
+  background: #141820;
+  cursor: pointer;
+  position: relative;
+}
+.mini-psv-thumb.active {
+  border: 2px solid #2478e6;
+  box-shadow: 0 0 0 1px rgba(36,120,230,0.35);
+}
+.mini-psv-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.showcase-empty {
+  padding: 28px 18px;
+  text-align: center;
+  color: #526175;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+
