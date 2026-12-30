@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
-  <link rel="stylesheet" href="/aqua.css?v=1.0.7" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.8" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -209,8 +210,9 @@
                   </div>
                 </div>
                 <div class="filter-bar">
-                  <span style="font-weight:700; color:#1f3b5d;">实机滤镜：</span>
-                  <select class="aqua-select" style="width:178px; height:21px; font-size:11px;" id="sel-3ds-panel-filter">
+                  <span style="font-weight:700; color:#1f3b5d;">实机壳色：</span>
+                  <select class="aqua-select" style="width:196px; height:21px; font-size:11px;" id="sel-3ds-shell"></select>
+                  <select class="aqua-select" style="width:168px; height:21px; font-size:11px;" id="sel-3ds-panel-filter">
                     <option value="tn">3DS TN 屏（像素格+略灰）</option>
                     <option value="ips">New 3DS IPS 屏（像素格）</option>
                     <option value="raw">原始无屏幕滤镜</option>
@@ -218,35 +220,71 @@
                   <label><input type="checkbox" id="chk-3ds-rgb565" checked /> RGB565色深 + 下屏压暗</label>
                   <label><input type="checkbox" id="chk-3ds-hud" checked /> 叠加 HOME 图标/底栏</label>
                 </div>
-                <div class="n3ds-shell show-hud screen-filter-3ds-tn" id="n3ds-mockup-live">
-                  <div class="n3ds-bezel-top">
-                    <div class="n3ds-screen-top">
-                      <img id="img-3ds-top" alt="3DS Top Screen" />
-                      <div class="lcd-pixel-grid"></div>
-                      <div class="hud-3ds-top">
-                        <div class="hud-3ds-topbar"><span>INTERNET</span><span>12/30 (Wed) 23:12  ▮▮▮▮</span></div>
+                <div class="n3ds-shell is-new3ds show-hud screen-filter-3ds-tn" id="n3ds-mockup-live">
+                  <div class="n3ds-lid">
+                    <div class="n3ds-lid-topmeta">
+                      <span class="n3ds-cam-dot"></span>
+                      <span class="n3ds-3d-led"></span>
+                    </div>
+                    <div class="n3ds-lid-row">
+                      <div class="n3ds-speaker-dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                      <div class="n3ds-bezel-top">
+                        <div class="n3ds-screen-top">
+                          <img id="img-3ds-top" alt="3DS Top Screen" />
+                          <div class="lcd-pixel-grid"></div>
+                          <div class="hud-3ds-top">
+                            <div class="hud-3ds-topbar"><span>INTERNET</span><span>12/30 (Wed) 23:12  ▮▮▮▮</span></div>
+                          </div>
+                          <div class="n3ds-subtitle-mask" id="mask-3ds-top-sub" style="display:none;">已裁去底部 16% 字幕带</div>
+                        </div>
                       </div>
-                      <div class="n3ds-subtitle-mask" id="mask-3ds-top-sub" style="display:none;">已裁去底部 16% 字幕带</div>
+                      <div class="n3ds-speaker-dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
                     </div>
                   </div>
-                  <div class="n3ds-hinge" id="n3ds-hinge-bar" style="height:34px;">3DS HINGE GAP (56px)</div>
-                  <div class="n3ds-bezel-bot">
-                    <div class="n3ds-screen-bot">
-                      <img id="img-3ds-bot" alt="3DS Bottom Screen" />
-                      <div class="lcd-pixel-grid"></div>
-                      <div class="hud-3ds-bot">
-                        <div class="hud-3ds-bot-topbar"><span></span><span></span><span></span><span></span><span></span></div>
-                        <div class="hud-3ds-icon-grid">
-                          <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
-                          <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
-                          <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
-                        </div>
-                        <div class="hud-3ds-bot-bar">
-                          <span class="hud-3ds-bot-pill">Manual</span>
-                          <span class="hud-3ds-bot-pill">Open</span>
+                  <div class="n3ds-hinge" id="n3ds-hinge-bar" style="height:24px;">
+                    <span style="width:6px;"></span>
+                    <span id="n3ds-hinge-text">3DS HINGE GAP (56px)</span>
+                    <span class="n3ds-hinge-led"></span>
+                  </div>
+                  <div class="n3ds-deck">
+                    <div class="n3ds-deck-main">
+                      <div class="n3ds-ctrl-col">
+                        <div class="n3ds-cpad"></div>
+                        <div class="n3ds-dpad"></div>
+                      </div>
+                      <div class="n3ds-bezel-bot">
+                        <div class="n3ds-screen-bot">
+                          <img id="img-3ds-bot" alt="3DS Bottom Screen" />
+                          <div class="lcd-pixel-grid"></div>
+                          <div class="hud-3ds-bot">
+                            <div class="hud-3ds-bot-topbar"><span></span><span></span><span></span><span></span><span></span></div>
+                            <div class="hud-3ds-icon-grid">
+                              <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
+                              <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
+                              <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
+                            </div>
+                            <div class="hud-3ds-bot-bar">
+                              <span class="hud-3ds-bot-pill">Manual</span>
+                              <span class="hud-3ds-bot-pill">Open</span>
+                            </div>
+                          </div>
+                          <div class="n3ds-subtitle-mask" id="mask-3ds-bot-sub" style="display:none;">已裁去底部 16% 字幕带</div>
                         </div>
                       </div>
-                      <div class="n3ds-subtitle-mask" id="mask-3ds-bot-sub" style="display:none;">已裁去底部 16% 字幕带</div>
+                      <div class="n3ds-ctrl-col">
+                        <div class="n3ds-cstick"></div>
+                        <div class="n3ds-abxy">
+                          <span class="btn-x"></span>
+                          <span class="btn-y"></span>
+                          <span class="btn-a"></span>
+                          <span class="btn-b"></span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="n3ds-deck-foot">
+                      <span class="n3ds-pill-key">SELECT</span>
+                      <span class="n3ds-pill-key">HOME</span>
+                      <span class="n3ds-pill-key">START</span>
                     </div>
                   </div>
                 </div>
@@ -448,7 +486,8 @@
                     <th style="width:34px;">选</th>
                     <th style="width:140px;">设备名称</th>
                     <th style="width:68px;">平台</th>
-                    <th style="width:200px;">IP : 端口（可直接改）</th>
+                    <th style="width:154px;">实机配色（标 ★）</th>
+                    <th style="width:196px;">IP : 端口（可直接改）</th>
                     <th style="width:74px;">状态</th>
                     <th>硬件预检（3DS ID0 / extdata · PSV app.db）</th>
                     <th style="width:38px;">删</th>
@@ -505,6 +544,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.8"></script>
+  <script src="/app.js?v=1.0.9"></script>
 </body>
 </html>

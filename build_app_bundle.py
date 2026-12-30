@@ -10,83 +10,110 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent
 APP_DIR = ROOT / "Handheld Theme Studio.app"
 
 
+def _make_diag_grad(size: int, stops: list[tuple[float, tuple[int, int, int]]]) -> Image.Image:
+    coords = np.linspace(0.0, 1.0, size, dtype=np.float32)
+    yy, xx = np.meshgrid(coords, coords, indexing="ij")
+    tgrid = xx * 0.52 + yy * 0.48
+    rgb = np.zeros((size, size, 3), dtype=np.float32)
+    for i in range(len(stops) - 1):
+        t0, c0 = stops[i]
+        t1, c1 = stops[i + 1]
+        mask = (tgrid >= t0) & (tgrid <= t1)
+        f = np.clip((tgrid[mask] - t0) / max(1e-5, t1 - t0), 0.0, 1.0)[:, None]
+        rgb[mask] = np.array(c0, dtype=np.float32) * (1.0 - f) + np.array(c1, dtype=np.float32) * f
+    arr = np.zeros((size, size, 4), dtype=np.uint8)
+    arr[:, :, :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    arr[:, :, 3] = 255
+    return Image.fromarray(arr)
+
+
+def render_a3_master_1024() -> Image.Image:
+    """#A3 Sakura Pink x Mint Pop — 3DS + PS Vita Dual-Handheld Official App Icon (1024x1024)."""
+    sz = 1024
+    p = int(sz * 0.07)
+    r = int(sz * 0.225)
+    mask = Image.new("L", (sz, sz), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([p, p, sz - p, sz - p], radius=r, fill=255)
+
+    bg = _make_diag_grad(sz, [(0.0, (255, 208, 232)), (0.52, (218, 236, 255)), (1.0, (164, 244, 232))])
+    canvas = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    sh = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle([p, p + 18, sz - p, sz - p + 18], radius=r, fill=(10, 18, 34, 95))
+    sh = sh.filter(ImageFilter.GaussianBlur(radius=24))
+    canvas = Image.alpha_composite(canvas, sh)
+
+    bg.putalpha(mask)
+    canvas = Image.alpha_composite(canvas, bg)
+
+    # Top gloss + rim
+    gloss = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    gdr = ImageDraw.Draw(gloss)
+    gdr.ellipse([int(sz * 0.14), int(sz * 0.085), int(sz * 0.86), int(sz * 0.43)], fill=(255, 255, 255, 76))
+    gdr.rounded_rectangle([p, p, sz - p, sz - p], radius=r, outline=(214, 138, 186, 230), width=9)
+    gm = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    gm.paste(gloss, (0, 0), mask)
+    canvas = Image.alpha_composite(canvas, gm)
+
+    # Soft shadow under handhelds
+    dsh = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    ddr = ImageDraw.Draw(dsh)
+    ddr.rounded_rectangle([144, 224, 694, 518], radius=146, fill=(8, 16, 32, 90))
+    ddr.rounded_rectangle([416, 412, 870, 848], radius=46, fill=(8, 16, 32, 110))
+    dsh = dsh.filter(ImageFilter.GaussianBlur(radius=20))
+    canvas = Image.alpha_composite(canvas, dsh)
+
+    ov = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(ov)
+
+    # Back-Left: PS Vita
+    dr.rounded_rectangle([144, 212, 694, 506], radius=146, fill=(62, 74, 118, 248), outline=(255, 232, 244, 255), width=11)
+    dr.rounded_rectangle([240, 250, 598, 468], radius=18, fill=(28, 32, 58, 255), outline=(184, 202, 242, 230), width=5)
+    dr.polygon([(366, 304), (366, 414), (464, 359)], fill=(114, 248, 226, 255))
+    for i, bh in enumerate([32, 62, 42]):
+        dr.rounded_rectangle([490 + i * 24, 359 - bh // 2, 504 + i * 24, 359 + bh // 2], radius=7, fill=(184, 202, 242, 230))
+    dr.ellipse([174, 336, 218, 380], fill=(184, 202, 242, 230), outline=(255, 232, 244, 255), width=4)
+    dr.ellipse([620, 336, 664, 380], fill=(184, 202, 242, 230), outline=(255, 232, 244, 255), width=4)
+    dr.ellipse([186, 286, 206, 306], fill=(114, 248, 226, 255))
+    dr.ellipse([632, 286, 652, 306], fill=(114, 248, 226, 255))
+
+    # Front-Right: Nintendo 3DS
+    dr.rounded_rectangle([416, 400, 870, 838], radius=46, fill=(255, 246, 252, 255), outline=(238, 116, 178, 250), width=11)
+    dr.ellipse([632, 416, 654, 438], fill=(238, 116, 178, 250))
+    dr.ellipse([824, 420, 840, 436], fill=(56, 224, 128, 255))
+    dr.rounded_rectangle([456, 446, 830, 608], radius=16, fill=(32, 26, 52, 255), outline=(238, 116, 178, 250), width=6)
+    dr.rounded_rectangle([488, 488, 798, 566], radius=16, fill=(104, 244, 224, 245))
+    dr.rounded_rectangle([438, 624, 848, 646], radius=11, fill=(246, 198, 224, 255))
+    dr.rounded_rectangle([504, 666, 782, 804], radius=14, fill=(32, 26, 52, 255), outline=(238, 116, 178, 250), width=6)
+    for c in range(4):
+        bx = 532 + c * 58
+        col = (255, 128, 194, 245) if c in (1, 2) else (104, 244, 224, 245)
+        dr.rounded_rectangle([bx, 702, bx + 42, 744], radius=9, fill=col)
+    dr.rounded_rectangle([540, 764, 746, 782], radius=9, fill=(255, 128, 194, 245))
+    # Colored ABXY + Circle Pad
+    dr.ellipse([812, 688, 830, 706], fill=(42, 134, 238, 255))
+    dr.ellipse([812, 728, 830, 746], fill=(246, 202, 42, 255))
+    dr.ellipse([792, 708, 810, 726], fill=(56, 198, 92, 255))
+    dr.ellipse([832, 708, 850, 726], fill=(238, 66, 72, 255))
+    dr.ellipse([440, 696, 486, 742], fill=(246, 198, 224, 255), outline=(238, 116, 178, 250), width=4)
+
+    return Image.alpha_composite(canvas, ov)
+
+
+_MASTER_ICON: Image.Image | None = None
+
+
 def render_aqua_icon(size: int) -> Image.Image:
-    im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    dr = ImageDraw.Draw(im)
-    pad = int(size * 0.06)
-    r = int(size * 0.22)
-    x0, y0, x1, y1 = pad, pad, size - pad, size - pad
-
-    for y in range(y0, y1):
-        t = (y - y0) / max(1, (y1 - y0))
-        if t < 0.48:
-            f = t / 0.48
-            col = (
-                int(180 * (1 - f) + 64 * f),
-                int(228 * (1 - f) + 156 * f),
-                int(255 * (1 - f) + 245 * f),
-                255,
-            )
-        else:
-            f = (t - 0.48) / 0.52
-            col = (
-                int(32 * (1 - f) + 115 * f),
-                int(116 * (1 - f) + 206 * f),
-                int(224 * (1 - f) + 255 * f),
-                255,
-            )
-        dr.line([(x0, y), (x1, y)], fill=col)
-
-    mask = Image.new("L", (size, size), 0)
-    mdr = ImageDraw.Draw(mask)
-    mdr.rounded_rectangle([x0, y0, x1, y1], radius=r, fill=255)
-    im.putalpha(mask)
-
-    overlay = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    odr = ImageDraw.Draw(overlay)
-    odr.ellipse(
-        [int(size * 0.14), int(size * 0.09), int(size * 0.86), int(size * 0.42)],
-        fill=(255, 255, 255, 92),
-    )
-    odr.rounded_rectangle(
-        [x0, y0, x1, y1],
-        radius=r,
-        outline=(22, 74, 148, 220),
-        width=max(2, size // 64),
-    )
-
-    bw = max(2, size // 48)
-    odr.rounded_rectangle(
-        [int(size * 0.22), int(size * 0.24), int(size * 0.78), int(size * 0.51)],
-        radius=max(3, size // 28),
-        fill=(14, 24, 42, 235),
-        outline=(220, 244, 255, 240),
-        width=bw,
-    )
-    odr.rounded_rectangle(
-        [int(size * 0.28), int(size * 0.34), int(size * 0.72), int(size * 0.41)],
-        radius=max(2, size // 48),
-        fill=(62, 244, 222, 240),
-    )
-    odr.rounded_rectangle(
-        [int(size * 0.28), int(size * 0.59), int(size * 0.72), int(size * 0.80)],
-        radius=max(3, size // 32),
-        fill=(14, 24, 42, 235),
-        outline=(185, 226, 255, 235),
-        width=bw,
-    )
-    odr.rounded_rectangle(
-        [int(size * 0.35), int(size * 0.67), int(size * 0.65), int(size * 0.72)],
-        radius=max(2, size // 48),
-        fill=(255, 118, 186, 235),
-    )
-    return Image.alpha_composite(im, overlay)
+    global _MASTER_ICON
+    if _MASTER_ICON is None:
+        _MASTER_ICON = render_a3_master_1024()
+    return _MASTER_ICON.resize((size, size), Image.Resampling.LANCZOS)
 
 
 def swift_app_source(studio_dir: str) -> str:
@@ -294,6 +321,8 @@ def build_app_bundle() -> Path:
         subprocess.check_call(
             ["/usr/bin/iconutil", "-c", "icns", str(iconset), "-o", str(res_dir / "AppIcon.icns")]
         )
+        # Also export crisp 128x128 web favicon/about icon (#A3)
+        render_aqua_icon(128).save(ROOT / "web" / "favicon.png", "PNG")
 
         # 2. Compile real native macOS WKWebView executable via swiftc
         swift_file = td_path / "main.swift"
