@@ -5,9 +5,28 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.25" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.26" />
 </head>
 <body>
+  <!-- Classic Mac OS X Aqua Menu Bar -->
+  <header class="aqua-menubar">
+    <div class="menubar-left">
+      <span class="apple-mark" id="btn-apple-about" title="About Handheld Theme Studio">&#63743;</span>
+      <span class="menubar-appname" id="btn-menu-about">Handheld Theme Studio</span>
+      <span class="menubar-item" id="btn-menu-new">新建主题…</span>
+      <span class="menubar-item" id="btn-menu-import">导入现有主题库</span>
+      <span class="menubar-item" id="btn-menu-build">构建并安检</span>
+      <span class="menubar-item" id="btn-menu-probe">扫描掌机 FTP</span>
+    </div>
+    <div class="menubar-right">
+      <span class="menubar-status-pill" id="menubar-tools-pill">
+        <span class="led led-off" id="menubar-tools-led"></span>
+        <span id="menubar-tools-text">检查工具链…</span>
+      </span>
+      <span class="menubar-item" id="btn-menu-help">关于与开源声明</span>
+    </div>
+  </header>
+
   <!-- Aqua Desktop Stage -->
   <main class="aqua-desktop">
     <div class="aqua-window-assembly">
@@ -33,19 +52,6 @@
 
       <!-- Main Mac OS X Aqua Window -->
       <section class="aqua-window" id="aqua-window">
-        <!-- Titlebar -->
-        <div class="aqua-titlebar">
-          <div class="traffic-lights">
-            <span class="gel-dot gel-red" title="Close (Local Web App)"></span>
-            <span class="gel-dot gel-yellow" id="btn-toggle-drawer-dot" title="Toggle Theme Library Drawer"></span>
-            <span class="gel-dot gel-green" id="btn-refresh-all-dot" title="Refresh Workspace"></span>
-          </div>
-          <div class="window-title" id="window-title">Handheld Theme Studio</div>
-          <div class="window-titlebar-right">
-            <button class="toolbar-pill-toggle" id="btn-toggle-toolbar" title="显示 / 隐藏工具栏"></button>
-          </div>
-        </div>
-
         <!-- Aqua Toolbar (32x32 Bevel Buttons, Figure 1-16) -->
         <div class="aqua-toolbar" id="aqua-toolbar">
           <div class="toolbar-group">
@@ -93,11 +99,7 @@
               <span>推送掌机</span>
             </button>
           </div>
-          <div class="toolbar-group" style="gap:8px;">
-            <span class="menubar-status-pill" id="menubar-tools-pill" title="本地工具链状态">
-              <span class="led led-off" id="menubar-tools-led"></span>
-              <span id="menubar-tools-text">检查工具链…</span>
-            </span>
+          <div class="toolbar-group">
             <button class="aqua-bevel-btn" id="tb-refresh" title="刷新主题库列表">
               <span class="bevel-icon">
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#2c6b4e" stroke-width="2.1"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
