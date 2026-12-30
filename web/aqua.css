@@ -1436,7 +1436,30 @@ html, body {
   border-radius: 3px;
   background: #fff;
   flex-shrink: 0;
+  cursor: ew-resize;
+  transition: border-color 0.12s, background-color 0.12s, box-shadow 0.12s;
   -moz-appearance: textfield;
+}
+.psv-num-box:hover,
+.scrubby-val:hover {
+  border-color: var(--ui-gel-border);
+  background-color: var(--ui-row-stripe);
+}
+.psv-num-box.scrubbing,
+.scrubby-val.scrubbing {
+  border-color: var(--ui-gel-border);
+  background-color: var(--ui-row-hover);
+  box-shadow: 0 0 0 2px var(--ui-gel-hi);
+  user-select: none;
+}
+.scrubby-val {
+  cursor: ew-resize;
+  padding: 1px 5px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  user-select: none;
+  flex-shrink: 0;
+  transition: border-color 0.12s, background-color 0.12s;
 }
 .psv-num-box::-webkit-inner-spin-button,
 .psv-num-box::-webkit-outer-spin-button {

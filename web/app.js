@@ -285,10 +285,13 @@
     if ($("lbl-3ds-hinge")) $("lbl-3ds-hinge").textContent = `${h}px (${preset.hingeMm || ""})`;
   }
 
-  // Frame-accurate, non-queuing hardware video seek (replaces fastSeek which snapped to 5-10s keyframes!)
+  // Frame-accurate, non-queuing hardware video seek (clamped to true video duration!)
   function seekVideoExact(vid, tSec) {
     if (!vid || vid.readyState < 1) return;
-    const t = Math.max(0, Math.min(Number.isFinite(vid.duration) ? Math.max(0, vid.duration - 0.05) : 99999, Number(tSec || 0)));
+    const realDur = Number(state.current?.source?.duration_sec || 0);
+    const vidDur = Number.isFinite(vid.duration) ? vid.duration : 99999;
+    const maxT = Math.max(0, (realDur > 1 ? Math.min(realDur, vidDur) : vidDur) - 0.05);
+    const t = Math.max(0, Math.min(maxT, Number(tSec || 0)));
     if (!vid._exactSeekWired) {
       vid._exactSeekWired = true;
       vid.addEventListener("seeked", () => {
@@ -307,6 +310,74 @@
       vid._pendingSeek = null;
       try { vid.currentTime = t; } catch (_) {}
     }
+  }
+
+  // After-Effects-style Scrubby Number Drag: drag horizontally on any numeric readout/input for precision control!
+  // Click (<3px) still lets <input type="number"> focus & type normally. Shift = 5x speed, Alt = 0.2x micro precision.
+  function attachScrubbyControl(el, sliderEl, opts = {}) {
+    if (!el || !sliderEl || el._scrubbyBound) return;
+    el._scrubbyBound = true;
+    const isInput = el.tagName === "INPUT";
+    if (!isInput) el.classList.add("scrubby-val");
+    if (!el.title) el.title = "左右拖动精确微调（Shift 加速 / Alt 超微调" + (isInput ? " / 单击手输" : "") + "）";
+
+    const pxPerStep = opts.pxPerStep || 4;
+    let pointerId = null;
+    let startX = 0;
+    let startVal = 0;
+    let dragged = false;
+
+    el.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || sliderEl.disabled) return;
+      if (isInput && document.activeElement === el) return; // already typing in input
+      pointerId = e.pointerId;
+      startX = e.clientX;
+      startVal = Number(sliderEl.value || 0);
+      dragged = false;
+      el.setPointerCapture(pointerId);
+    });
+
+    el.addEventListener("pointermove", (e) => {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      const dx = e.clientX - startX;
+      if (!dragged && Math.abs(dx) < 3) return;
+      if (!dragged) {
+        dragged = true;
+        el.classList.add("scrubbing");
+        if (isInput) el.blur();
+      }
+      e.preventDefault();
+      const step = Number(sliderEl.step || 1);
+      const min = sliderEl.min !== "" ? Number(sliderEl.min) : -Infinity;
+      const max = sliderEl.max !== "" ? Number(sliderEl.max) : Infinity;
+      const mult = e.shiftKey ? 5 : (e.altKey ? 0.2 : 1);
+      const raw = startVal + (dx / pxPerStep) * step * mult;
+      const snapped = Math.round(raw / step) * step;
+      const clamped = Math.max(min, Math.min(max, snapped));
+      const decimals = step < 1 ? Math.max(1, (String(step).split(".")[1] || "").length) : 0;
+      const formatted = clamped.toFixed(decimals);
+      if (sliderEl.value !== formatted) {
+        sliderEl.value = formatted;
+        sliderEl.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+
+    const endScrub = (e) => {
+      if (pointerId === null || e.pointerId !== pointerId) return;
+      const wasDragged = dragged;
+      pointerId = null;
+      dragged = false;
+      el.classList.remove("scrubbing");
+      try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (wasDragged) {
+        sliderEl.dispatchEvent(new Event("change", { bubbles: true }));
+      } else if (isInput) {
+        el.focus();
+        el.select();
+      }
+    };
+    el.addEventListener("pointerup", endScrub);
+    el.addEventListener("pointercancel", endScrub);
   }
 
   // Zero-flicker throttled live frame scrubber: preloads offscreen so dragging never flashes black,
@@ -1129,6 +1200,8 @@
       const inNum = card.querySelector("[data-in-num]");
       const outSld = card.querySelector("[data-out-sld]");
       const outNum = card.querySelector("[data-out-num]");
+      attachScrubbyControl(inNum, inSld, { pxPerStep: 5 });
+      attachScrubbyControl(outNum, outSld, { pxPerStep: 5 });
       const rangeTxt = card.querySelector("[data-range-txt]");
       const metaLbl = card.querySelector("[data-meta-lbl]");
       const prevBtn = card.querySelector("[data-preview-clip]");
@@ -2078,6 +2151,20 @@
       el.oninput = () => apply3dsXyChange(false);
       el.onchange = () => apply3dsXyChange(true);
     });
+
+    // Enable Scrubby Mouse-Drag Precision on ALL numeric inputs & readout labels!
+    attachScrubbyControl($("num-3ds-pan-0"), $("sld-3ds-pan-0"), { pxPerStep: 5 });
+    attachScrubbyControl($("num-3ds-pan-1"), $("sld-3ds-pan-1"), { pxPerStep: 5 });
+    attachScrubbyControl($("num-3ds-pan-2"), $("sld-3ds-pan-2"), { pxPerStep: 5 });
+    attachScrubbyControl($("num-3ds-top"), $("sld-3ds-top"), { pxPerStep: 5 });
+    attachScrubbyControl($("num-3ds-bot"), $("sld-3ds-bot"), { pxPerStep: 5 });
+    attachScrubbyControl($("lbl-3ds-ox"), $("sld-3ds-ox"), { pxPerStep: 3 });
+    attachScrubbyControl($("lbl-3ds-oy"), $("sld-3ds-oy"), { pxPerStep: 3 });
+    attachScrubbyControl($("lbl-3ds-zoom"), $("sld-3ds-zoom"), { pxPerStep: 4 });
+    attachScrubbyControl($("lbl-3ds-hinge"), $("sld-3ds-hinge"), { pxPerStep: 5 });
+    attachScrubbyControl($("lbl-3ds-bgm-max"), $("sld-3ds-bgm-max"), { pxPerStep: 8 });
+    attachScrubbyControl($("lbl-3ds-bgm-gain"), $("sld-3ds-bgm-gain"), { pxPerStep: 6 });
+    attachScrubbyControl($("lbl-psv-gain"), $("sld-psv-gain"), { pxPerStep: 6 });
     // --- Interactive 3DS Hardware Shell Controls (Official Stock Built-in Apps: Mixed Wide & Square Logos) ---
     const HW_APPS = [
       {

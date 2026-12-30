@@ -372,22 +372,95 @@ def _extract_strip_ffmpeg(
     return items
 
 
+def _mp4_mvhd_duration(video_path: Path) -> Optional[float]:
+    """Read true movie duration from MP4/MOV moov->mvhd box headers in O(1) I/O.
+    Fixes macOS AVFoundation doubling duration on fragmented YouTube DASH MP4s (mvhd + moof).
+    """
+    if video_path.suffix.lower() not in (".mp4", ".m4v", ".mov", ".m4a"):
+        return None
+    try:
+        file_size = video_path.stat().st_size
+        with open(video_path, "rb") as f:
+            pos = 0
+            while pos + 8 <= file_size:
+                f.seek(pos)
+                hdr = f.read(8)
+                if len(hdr) < 8:
+                    break
+                sz, tag = struct.unpack(">I4s", hdr)
+                hdr_len = 8
+                if sz == 1:
+                    ext = f.read(8)
+                    if len(ext) < 8:
+                        break
+                    sz = struct.unpack(">Q", ext)[0]
+                    hdr_len = 16
+                elif sz == 0:
+                    sz = file_size - pos
+                if sz < hdr_len:
+                    break
+                if tag == b"moov":
+                    end_moov = min(file_size, pos + sz)
+                    cpos = pos + hdr_len
+                    while cpos + 8 <= end_moov:
+                        f.seek(cpos)
+                        chdr = f.read(8)
+                        if len(chdr) < 8:
+                            break
+                        csz, ctag = struct.unpack(">I4s", chdr)
+                        chdr_len = 8
+                        if csz == 1:
+                            cext = f.read(8)
+                            if len(cext) < 8:
+                                break
+                            csz = struct.unpack(">Q", cext)[0]
+                            chdr_len = 16
+                        elif csz == 0:
+                            csz = end_moov - cpos
+                        if csz < chdr_len:
+                            break
+                        if ctag == b"mvhd":
+                            payload = f.read(min(36, csz - chdr_len))
+                            if len(payload) >= 20:
+                                ver = payload[0]
+                                if ver == 0:
+                                    ts, dur = struct.unpack(">II", payload[12:20])
+                                elif ver == 1 and len(payload) >= 32:
+                                    ts, dur = struct.unpack(">IQ", payload[20:32])
+                                else:
+                                    return None
+                                if ts > 0 and dur > 0:
+                                    return round(dur / float(ts), 3)
+                            return None
+                        cpos += csz
+                    return None
+                pos += sz
+    except Exception:
+        return None
+    return None
+
+
 def probe_video(video_path: str | Path) -> Dict[str, Any]:
     if active_media_backend() == "ffmpeg":
-        return _probe_video_ffmpeg(video_path)
-    helper = ensure_media_helper()
-    res = subprocess.run(
-        [helper, "probe", str(video_path)],
-        capture_output=True,
-        text=True,
-        timeout=30,
-        **subproc_kwargs(),
-    )
-    if res.returncode != 0:
-        raise RuntimeError(f"probe_video failed: {res.stderr.strip()}")
-    info = json.loads(res.stdout.strip())
-    if "duration" in info and "duration_sec" not in info:
-        info["duration_sec"] = round(float(info["duration"]), 3)
+        info = _probe_video_ffmpeg(video_path)
+    else:
+        helper = ensure_media_helper()
+        res = subprocess.run(
+            [helper, "probe", str(video_path)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            **subproc_kwargs(),
+        )
+        if res.returncode != 0:
+            raise RuntimeError(f"probe_video failed: {res.stderr.strip()}")
+        info = json.loads(res.stdout.strip())
+    dur = float(info.get("duration_sec") or info.get("duration") or 0.0)
+    mvhd_dur = _mp4_mvhd_duration(Path(video_path))
+    if mvhd_dur and mvhd_dur > 1.0 and (dur <= 0.0 or dur > mvhd_dur * 1.45):
+        dur = mvhd_dur
+    info["duration"] = round(dur, 3)
+    info["duration_sec"] = round(dur, 3)
     return info
 
 
