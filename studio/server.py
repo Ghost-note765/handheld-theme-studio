@@ -1001,6 +1001,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 selected_consoles = [c for c in all_consoles if not console_ids or c["id"] in console_ids]
 
                 def _do_deploy(log_cb, prog_cb):
+                    import concurrent.futures
+
                     summary: List[Dict[str, Any]] = []
                     total = max(1, len(project_ids))
                     c3 = [c for c in selected_consoles if c["platform"] == "3ds"]
@@ -1012,12 +1014,31 @@ class StudioHandler(BaseHTTPRequestHandler):
                             continue
                         prog_cb(int((idx / total) * 90) + 5)
                         item_res: Dict[str, Any] = {"project_id": pid}
-                        if c3 and proj["build"].get("zip_3ds_path") and Path(proj["build"]["zip_3ds_path"]).is_file():
-                            item_res["3ds"] = deploy_3ds_project(proj, c3, force=force, log_cb=log_cb)
-                        if cp and proj["build"].get("dir_psv_path") and Path(proj["build"]["dir_psv_path"]).is_dir():
-                            item_res["psv"] = deploy_psv_project(
-                                proj, cp[0], register_db=register_db, force=force, log_cb=log_cb
-                            )
+                        has_3ds = bool(c3 and proj["build"].get("zip_3ds_path") and Path(proj["build"]["zip_3ds_path"]).is_file())
+                        has_psv = bool(cp and proj["build"].get("dir_psv_path") and Path(proj["build"]["dir_psv_path"]).is_dir())
+                        # True N-handed parallel deploy: push ALL 3DS + ALL PS Vita consoles simultaneously!
+                        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, (1 if has_3ds else 0) + (len(cp) if has_psv else 0))) as ex:
+                            futs = {}
+                            if has_3ds:
+                                futs["3ds"] = ex.submit(deploy_3ds_project, proj, c3, force=force, log_cb=log_cb)
+                            if has_psv:
+                                for vi, vconsole in enumerate(cp):
+                                    futs[f"psv_{vi}"] = ex.submit(
+                                        deploy_psv_project, proj, vconsole, register_db=register_db, force=force, log_cb=log_cb
+                                    )
+                            psv_results = []
+                            for k, fut in futs.items():
+                                try:
+                                    r = fut.result()
+                                except Exception as ex_err:
+                                    log_cb(f"[{k}] ERROR: {ex_err}")
+                                    r = {"passed": False, "error": str(ex_err)}
+                                if k == "3ds":
+                                    item_res["3ds"] = r
+                                else:
+                                    psv_results.append(r)
+                            if psv_results:
+                                item_res["psv"] = psv_results[0] if len(psv_results) == 1 else psv_results
                         summary.append(item_res)
                     prog_cb(100)
                     return {"deployed": summary}
