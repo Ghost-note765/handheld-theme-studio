@@ -634,14 +634,11 @@ def build_3ds_theme(
         bot_frame_type = "single"
     elif mode == "single":
         top_412 = fit_with_transform(top_im_raw, 412, 240, top_ox, top_oy, top_zm, dark_rgb)
-        bot_320 = _veil_bottom(fit_with_transform(bot_im_raw, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb), dark_rgb, accent_rgb)
         top_tex = _pad_pow2(top_412, 512, 256)
-        bot_tex = _pad_pow2(bot_320, 512, 256)
         top_400_prev = top_412.crop((0, 0, 400, 240))
         top_frame_type = "single"
-        bot_frame_type = "single"
     else:
-        # slowscroll panoramic top (1008x240 padded to 1024x256) + single bottom
+        # slowscroll panoramic top (1008x240 padded to 1024x256)
         pan_style = (cfg.get("top_pan_style") or "triptych").lower()
         pan_times = cfg.get("top_pan_times")
         pan_frames: List[Image.Image] = [top_im_raw]
@@ -668,12 +665,53 @@ def build_3ds_theme(
             offset_y=top_oy,
             zoom=top_zm,
         )
-        bot_320 = _veil_bottom(fit_with_transform(bot_im_raw, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb), dark_rgb, accent_rgb)
         top_tex = _pad_pow2(pan, 1024, 256)
-        bot_tex = _pad_pow2(bot_320, 512, 256)
         top_400_prev = pan.crop((0, 0, 400, 240))
         top_frame_type = "slowscroll"
-        bot_frame_type = "single"
+
+    # Bottom screen texture for non-portrait modes: supports single (1), pagescroll/bouncescroll (max 3x 320x240=960x240), or slowscroll (1008x240)
+    if mode != "portrait_hinge":
+        bot_mode = (cfg.get("bottom_mode") or "single").lower()
+        if bot_mode in ("pagescroll", "bouncescroll", "slowscroll") and vid_path.is_file() and not (cfg.get("bottom_image_override") or "").strip():
+            b_times = cfg.get("bottom_page_times")
+            if not isinstance(b_times, list) or len(b_times) < 3:
+                bt0 = float(cfg.get("bottom_time_sec", 45.0))
+                dur = float(src.get("duration_sec") or 180.0)
+                b_times = [bt0, min(max(0.0, dur - 1.0), bt0 + 22.0), min(max(0.0, dur - 1.0), bt0 + 44.0)]
+            b_frames: List[Image.Image] = []
+            for bi, bt in enumerate(b_times[:3]):
+                fp_b = bdir / f"raw_bot_p{bi}.png"
+                _log(f"Extracting 3DS Bottom frame {bi + 1}/3 ({bot_mode}) @ {float(bt):.1f}s...")
+                extract_frame(vid_path, float(bt), fp_b, 960, 540)
+                imb = Image.open(fp_b).convert("RGB")
+                if cfg.get("bottom_crop_subtitle"):
+                    imb = _crop_subtitle_band(imb)
+                b_frames.append(imb)
+            if bot_mode in ("pagescroll", "bouncescroll"):
+                # Hardware max: 3 full 320x240 frames side-by-side = 960x240 inside 1024x256
+                strip960 = Image.new("RGB", (960, 240), dark_rgb)
+                tiles = [
+                    _veil_bottom(fit_with_transform(bf, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb), dark_rgb, accent_rgb)
+                    for bf in b_frames
+                ]
+                for ti, tile in enumerate(tiles):
+                    strip960.paste(tile, (ti * 320, 0))
+                bot_320 = tiles[0]
+                bot_tex = _pad_pow2(strip960, 1024, 256)
+                bot_frame_type = bot_mode
+            else:
+                bpan = compose_slowscroll_panorama(
+                    b_frames, style="triptych", feather_px=48, dark_rgb=dark_rgb,
+                    offset_x=bot_ox, offset_y=bot_oy, zoom=bot_zm,
+                )
+                bpan = _veil_bottom(bpan, dark_rgb, accent_rgb)
+                bot_320 = bpan.crop((0, 0, 320, 240))
+                bot_tex = _pad_pow2(bpan, 1024, 256)
+                bot_frame_type = "slowscroll"
+        else:
+            bot_320 = _veil_bottom(fit_with_transform(bot_im_raw, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb), dark_rgb, accent_rgb)
+            bot_tex = _pad_pow2(bot_320, 512, 256)
+            bot_frame_type = "single"
 
     top_tex.save(bdir / "top.png", "PNG")
     bot_tex.save(bdir / "bottom.png", "PNG")
@@ -811,6 +849,7 @@ def build_3ds_theme(
     proj["build"]["preview_3ds_path"] = str(prev_path)
     proj["build"]["hinge_mockup_path"] = str(mock_path)
     proj["build"]["validation_3ds"] = val
+    proj["theme_3ds"]["preview_dirty"] = False
     save_project(proj)
 
     if not val["passed"]:

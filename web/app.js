@@ -29,7 +29,15 @@
       top: { ox: 0, oy: 0, zoom: 1.0 },
       bot: { ox: 0, oy: 0, zoom: 1.0 },
     },
+    hwBotPage: 0,          // active bottom-screen frame index (0..2) for PageScroll / BounceScroll
+    hwBotBounceStep: 0,    // 0->1->2->1 cycle index for BounceScroll
   };
+
+  function numOr(v, fallback) {
+    if (v === "" || v === null || v === undefined) return fallback;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : fallback;
+  }
 
   // Authentic official 3DS / 2DS family shell colorways + real-world millimeter-derived physical hinge gap (in 3DS pixels, where screen height = 240px)
   // Old 3DS Small: 15.5mm / 0.192mm/px = 81px | New 3DS Small: 16.5mm / 0.211mm/px = 78px
@@ -541,12 +549,29 @@
 
   async function selectProject(pid) {
     try {
+      // Flush any unsaved text edit in the currently focused input before switching projects
+      if (state.current && state.current.id !== pid && document.activeElement && ["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName)) {
+        document.activeElement.blur();
+        await persistCurrent();
+      }
       const data = await api(`/api/projects/${encodeURIComponent(pid)}`);
       state.currentId = pid;
       state.current = data.project;
-      state.view3dsMode = state.current.build?.preview_3ds_path ? "built" : "live";
-      state.live3dsTop = !state.current.build?.preview_3ds_path;
-      state.live3dsBot = !state.current.build?.preview_3ds_path;
+      const c3 = state.current.theme_3ds || {};
+      const hasBuilt = !!state.current.build?.preview_3ds_path;
+      const hasSavedEdits = !!c3.preview_dirty
+        || Math.abs(numOr(c3.top_offset_x, 0)) > 0.1
+        || Math.abs(numOr(c3.top_offset_y, 0)) > 0.1
+        || Math.abs(numOr(c3.top_zoom, 1.0) - 1.0) > 0.005
+        || Math.abs(numOr(c3.bottom_offset_x, 0)) > 0.1
+        || Math.abs(numOr(c3.bottom_offset_y, 0)) > 0.1
+        || Math.abs(numOr(c3.bottom_zoom, 1.0) - 1.0) > 0.005
+        || (c3.bottom_mode && c3.bottom_mode !== "single");
+      state.view3dsMode = (hasBuilt && !hasSavedEdits) ? "built" : "live";
+      state.live3dsTop = !hasBuilt || hasSavedEdits;
+      state.live3dsBot = !hasBuilt || hasSavedEdits;
+      state.hwBotPage = 0;
+      state.hwBotBounceStep = 0;
       const vidTop = $("vid-3ds-top");
       const vidBot = $("vid-3ds-bot");
       const vUrl = state.current.source?.video_path ? `/api/projects/${encodeURIComponent(pid)}/video` : "";
@@ -616,12 +641,29 @@
     $("sld-3ds-bot").max = dur;
     $("num-3ds-top").max = dur;
     $("num-3ds-bot").max = dur;
-    const tTopVal = Math.min(dur, Number(c3.top_time_sec || 15));
-    const tBotVal = Math.min(dur, Number(c3.bottom_time_sec || 45));
+    const tTopVal = Math.min(dur, Math.max(0, numOr(c3.top_time_sec, 15)));
+    const tBotVal = Math.min(dur, Math.max(0, numOr(c3.bottom_time_sec, 45)));
     $("sld-3ds-top").value = tTopVal.toFixed(1);
     $("sld-3ds-bot").value = tBotVal.toFixed(1);
     $("num-3ds-top").value = tTopVal.toFixed(1);
     $("num-3ds-bot").value = tBotVal.toFixed(1);
+
+    // Bottom multi-frame controls (up to 3 frames: single | pagescroll | bouncescroll | slowscroll)
+    const botMode = c3.bottom_mode || "single";
+    if ($("sel-3ds-bot-mode")) {
+      $("sel-3ds-bot-mode").value = botMode;
+      $("sel-3ds-bot-mode").disabled = !hasVideo;
+    }
+    const rawBotTimes = Array.isArray(c3.bottom_page_times) && c3.bottom_page_times.length >= 3
+      ? c3.bottom_page_times
+      : [tBotVal, Math.min(dur, tBotVal + 22), Math.min(dur, tBotVal + 44)];
+    for (let i = 0; i < 3; i++) {
+      const sld = $(`sld-3ds-bot-${i}`);
+      const num = $(`num-3ds-bot-${i}`);
+      const bv = Math.min(dur, Math.max(0, numOr(rawBotTimes[i], tBotVal)));
+      if (sld) { sld.disabled = !hasVideo; sld.max = dur; sld.value = bv.toFixed(1); }
+      if (num) { num.disabled = !hasVideo; num.max = dur; num.value = bv.toFixed(1); }
+    }
 
     // SlowScroll 3-panel panoramic controls
     const panStyle = c3.top_pan_style || "triptych";
@@ -635,20 +677,20 @@
     for (let i = 0; i < 3; i++) {
       const sld = $(`sld-3ds-pan-${i}`);
       const num = $(`num-3ds-pan-${i}`);
-      const tv = Math.min(dur, Math.max(0, Number(rawPanTimes[i] ?? tTopVal)));
+      const tv = Math.min(dur, Math.max(0, numOr(rawPanTimes[i], tTopVal)));
       if (sld) { sld.disabled = !hasVideo; sld.max = dur; sld.value = tv.toFixed(1); }
       if (num) { num.disabled = !hasVideo; num.max = dur; num.value = tv.toFixed(1); }
     }
     state.xy3ds = {
       top: {
-        ox: Number(c3.top_offset_x || 0),
-        oy: Number(c3.top_offset_y || 0),
-        zoom: Number(c3.top_zoom || 1.0),
+        ox: numOr(c3.top_offset_x, 0),
+        oy: numOr(c3.top_offset_y, 0),
+        zoom: numOr(c3.top_zoom, 1.0),
       },
       bot: {
-        ox: Number(c3.bottom_offset_x || 0),
-        oy: Number(c3.bottom_offset_y || 0),
-        zoom: Number(c3.bottom_zoom || 1.0),
+        ox: numOr(c3.bottom_offset_x, 0),
+        oy: numOr(c3.bottom_offset_y, 0),
+        zoom: numOr(c3.bottom_zoom, 1.0),
       },
     };
     syncXyControlsUI();
@@ -995,12 +1037,26 @@
   function sync3dsModeControls() {
     const mode = $("sel-3ds-mode")?.value || "slowscroll";
     const panStyle = $("sel-3ds-pan-style")?.value || "triptych";
+    const botMode = $("sel-3ds-bot-mode")?.value || "single";
     const isSlow = mode === "slowscroll";
     const isHinge = mode === "portrait_hinge";
+    const isBotMulti = !isHinge && botMode !== "single";
     if ($("row-3ds-hinge")) $("row-3ds-hinge").style.display = isHinge ? "flex" : "none";
     if ($("box-3ds-slowscroll")) $("box-3ds-slowscroll").style.display = isSlow ? "block" : "none";
     if ($("pan-triptych-sliders")) $("pan-triptych-sliders").style.display = isSlow && panStyle === "triptych" ? "block" : "none";
     if ($("row-3ds-top-single")) $("row-3ds-top-single").style.display = isSlow && panStyle === "triptych" ? "none" : "flex";
+    if ($("row-3ds-bot-mode")) $("row-3ds-bot-mode").style.display = isHinge ? "none" : "flex";
+    if ($("row-3ds-bot-single")) $("row-3ds-bot-single").style.display = (isHinge || isBotMulti) ? "none" : "flex";
+    if ($("box-3ds-bot-multi")) $("box-3ds-bot-multi").style.display = isBotMulti ? "block" : "none";
+  }
+
+  function activeBotTimeSec() {
+    const botMode = $("sel-3ds-bot-mode")?.value || "single";
+    if (botMode !== "single") {
+      const idx = Math.max(0, Math.min(2, state.hwBotPage || 0));
+      return numOr($(`sld-3ds-bot-${idx}`)?.value, numOr($("sld-3ds-bot")?.value, 45));
+    }
+    return numOr($("sld-3ds-bot")?.value, 45);
   }
 
   function update3dsPreviewImages() {
@@ -1011,8 +1067,8 @@
     const hasVideo = !!p.source?.video_path;
     const hasBuilt = !!p.build?.preview_3ds_path;
     const mode = $("sel-3ds-mode")?.value || "slowscroll";
-    const useTopLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsTop || !hasBuilt)) || (!hasVideo && hasNonZeroXy("top"));
-    const useBotLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt)) || (!hasVideo && hasNonZeroXy("bot"));
+    const useTopLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsTop || !hasBuilt)) || hasNonZeroXy("top");
+    const useBotLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt)) || hasNonZeroXy("bot");
 
     $("n3ds-mockup-live").style.display = "flex";
     $("n3ds-mockup-built").style.display = "none";
@@ -1075,7 +1131,7 @@
       const vb = $("vid-3ds-bot");
       if (vb) vb.classList.remove("active");
       state.xyBaked.bot = { ...state.xy3ds.bot };
-      scrub3dsBot(build3dsFrameUrl(p.id, $("sld-3ds-bot").value || 45, "bot"), true);
+      scrub3dsBot(build3dsFrameUrl(p.id, activeBotTimeSec(), "bot"), true);
     } else if (hasBuilt) {
       const vb = $("vid-3ds-bot");
       if (vb) vb.classList.remove("active");
@@ -1328,42 +1384,51 @@
     p.theme_3ds.enabled = $("chk-3ds-enabled").checked;
     p.theme_3ds.zip_name = $("inp-3ds-zipname").value.trim() || `${p.id}.zip`;
     p.theme_3ds.mode = $("sel-3ds-mode").value;
-    p.theme_3ds.hinge_gap_px = Number($("sld-3ds-hinge").value || 56);
+    p.theme_3ds.hinge_gap_px = numOr($("sld-3ds-hinge").value, 66);
     p.theme_3ds.top_pan_style = $("sel-3ds-pan-style")?.value || "triptych";
     p.theme_3ds.top_pan_times = [
-      Number($("sld-3ds-pan-0")?.value || $("sld-3ds-top").value || 15),
-      Number($("sld-3ds-pan-1")?.value || 37),
-      Number($("sld-3ds-pan-2")?.value || 59),
+      numOr($("sld-3ds-pan-0")?.value, numOr($("sld-3ds-top").value, 15)),
+      numOr($("sld-3ds-pan-1")?.value, 37),
+      numOr($("sld-3ds-pan-2")?.value, 59),
     ];
     p.theme_3ds.top_time_sec = p.theme_3ds.mode === "slowscroll" && p.theme_3ds.top_pan_style === "triptych"
       ? p.theme_3ds.top_pan_times[0]
-      : Number($("sld-3ds-top").value || 15);
-    p.theme_3ds.bottom_time_sec = Number($("sld-3ds-bot").value || 45);
-    p.theme_3ds.top_offset_x = Number(state.xy3ds.top.ox || 0);
-    p.theme_3ds.top_offset_y = Number(state.xy3ds.top.oy || 0);
-    p.theme_3ds.top_zoom = Number(state.xy3ds.top.zoom || 1.0);
-    p.theme_3ds.bottom_offset_x = Number(state.xy3ds.bot.ox || 0);
-    p.theme_3ds.bottom_offset_y = Number(state.xy3ds.bot.oy || 0);
-    p.theme_3ds.bottom_zoom = Number(state.xy3ds.bot.zoom || 1.0);
+      : numOr($("sld-3ds-top").value, 15);
+    p.theme_3ds.bottom_mode = $("sel-3ds-bot-mode")?.value || "single";
+    p.theme_3ds.bottom_page_times = [
+      numOr($("sld-3ds-bot-0")?.value, numOr($("sld-3ds-bot").value, 45)),
+      numOr($("sld-3ds-bot-1")?.value, 67),
+      numOr($("sld-3ds-bot-2")?.value, 89),
+    ];
+    p.theme_3ds.bottom_time_sec = p.theme_3ds.bottom_mode !== "single"
+      ? p.theme_3ds.bottom_page_times[0]
+      : numOr($("sld-3ds-bot").value, 45);
+    p.theme_3ds.top_offset_x = numOr(state.xy3ds.top.ox, 0);
+    p.theme_3ds.top_offset_y = numOr(state.xy3ds.top.oy, 0);
+    p.theme_3ds.top_zoom = numOr(state.xy3ds.top.zoom, 1.0);
+    p.theme_3ds.bottom_offset_x = numOr(state.xy3ds.bot.ox, 0);
+    p.theme_3ds.bottom_offset_y = numOr(state.xy3ds.bot.oy, 0);
+    p.theme_3ds.bottom_zoom = numOr(state.xy3ds.bot.zoom, 1.0);
     p.theme_3ds.top_crop_subtitle = $("chk-3ds-top-sub").checked;
     p.theme_3ds.bottom_crop_subtitle = $("chk-3ds-bot-sub").checked;
     p.theme_3ds.bgm_enabled = $("chk-3ds-bgm").checked;
     p.theme_3ds.reuse_existing_bgm = $("chk-3ds-reuse-bgm").checked;
-    p.theme_3ds.bgm_max_sec = Number($("sld-3ds-bgm-max").value || 170);
-    p.theme_3ds.bgm_gain_db = Number($("sld-3ds-bgm-gain").value || -1.5);
+    p.theme_3ds.bgm_max_sec = numOr($("sld-3ds-bgm-max").value, 170);
+    p.theme_3ds.bgm_gain_db = numOr($("sld-3ds-bgm-gain").value, -1.5);
 
     p.theme_psv.enabled = $("chk-psv-enabled").checked;
     p.theme_psv.reuse_existing_bgm = $("chk-psv-reuse-bgm").checked;
     p.theme_psv.theme_id = $("inp-psv-tid").value.trim() || `${p.id}_vta`;
     p.theme_psv.resolution = $("sel-psv-res").value;
-    p.theme_psv.fps = Number($("sel-psv-fps").value || 6);
-    p.theme_psv.clip_frames = Number($("inp-psv-frames").value || 21);
-    p.theme_psv.bgm_gain_db = Number($("sld-psv-gain").value || -6.0);
+    p.theme_psv.fps = numOr($("sel-psv-fps").value, 6);
+    p.theme_psv.clip_frames = numOr($("inp-psv-frames").value, 21);
+    p.theme_psv.bgm_gain_db = numOr($("sld-psv-gain").value, -6.0);
   }
 
-  async function persistCurrent() {
+  async function persistCurrent(mark3dsDirty = false) {
     if (!state.current) return;
     collectFormIntoCurrent();
+    if (mark3dsDirty) state.current.theme_3ds.preview_dirty = true;
     const data = await api(`/api/projects/${encodeURIComponent(state.current.id)}`, {
       method: "PUT",
       body: JSON.stringify(state.current),
@@ -1833,19 +1898,19 @@
       } else {
         update3dsPreviewImages();
       }
-      persistCurrent();
+      persistCurrent(true);
     };
     $("sel-3ds-mode").onchange = () => {
       sync3dsModeControls();
       update3dsPreviewImages();
-      persistCurrent();
+      persistCurrent(true);
     };
     if ($("sel-3ds-pan-style")) {
       $("sel-3ds-pan-style").onchange = () => {
         if (state.current?.source?.video_path) state.live3dsTop = true;
         sync3dsModeControls();
         update3dsPreviewImages();
-        persistCurrent();
+        persistCurrent(true);
       };
     }
 
@@ -1880,7 +1945,7 @@
         };
         loader.src = url;
       }
-      if (save) persistCurrent();
+      if (save) persistCurrent(true);
     }
     for (let pi = 0; pi < 3; pi++) {
       const sld = $(`sld-3ds-pan-${pi}`);
@@ -1891,6 +1956,67 @@
       }
       if (num) num.onchange = () => apply3dsPanSlot(pi, num.value, true, true);
     }
+    // Auto-save all text/select metadata inputs on change so nothing is ever lost on tab/project switch!
+    [
+      "inp-title", "inp-short-title", "inp-provider", "inp-yt-url",
+      "sel-cookies-browser", "inp-video-path", "inp-audio-path",
+      "inp-3ds-zipname", "inp-psv-tid",
+    ].forEach((id) => {
+      const el = $(id);
+      if (el) el.onchange = () => persistCurrent();
+    });
+
+    // Bottom multi-frame (up to 3 frames) handlers
+    if ($("sel-3ds-bot-mode")) {
+      $("sel-3ds-bot-mode").onchange = () => {
+        state.live3dsBot = true;
+        state.hwBotPage = 0;
+        sync3dsModeControls();
+        update3dsPreviewImages();
+        persistCurrent(true);
+      };
+    }
+    function apply3dsBotPageSlot(idx, val, immediate, save) {
+      const t = Math.max(0, numOr(val, 0));
+      state.hwBotPage = idx;
+      const sld = $(`sld-3ds-bot-${idx}`);
+      const num = $(`num-3ds-bot-${idx}`);
+      if (sld) sld.value = t.toFixed(1);
+      if (num) num.value = t.toFixed(1);
+      if (idx === 0) {
+        $("sld-3ds-bot").value = t.toFixed(1);
+        $("num-3ds-bot").value = t.toFixed(1);
+      }
+      if (!state.current?.source?.video_path) return;
+      state.live3dsBot = true;
+      const vid = $("vid-3ds-bot");
+      if (!immediate && vid && vid.readyState >= 1) {
+        vid.classList.add("active");
+        seekVideoExact(vid, t);
+      } else {
+        const url = build3dsFrameUrl(state.current.id, t, "bot");
+        const loader = new Image();
+        loader.onload = () => {
+          if ($("img-3ds-bot")) $("img-3ds-bot").src = url;
+          if (vid) vid.classList.remove("active");
+        };
+        loader.src = url;
+      }
+      if (save) persistCurrent(true);
+    }
+    for (let bi = 0; bi < 3; bi++) {
+      const sld = $(`sld-3ds-bot-${bi}`);
+      const num = $(`num-3ds-bot-${bi}`);
+      if (sld) {
+        sld.oninput = () => apply3dsBotPageSlot(bi, sld.value, false, false);
+        sld.onchange = () => apply3dsBotPageSlot(bi, sld.value, true, true);
+      }
+      if (num) {
+        num.onchange = () => apply3dsBotPageSlot(bi, num.value, true, true);
+        attachScrubbyControl(num, sld, { pxPerStep: 5 });
+      }
+    }
+
     $("chk-3ds-enabled").onchange = () => persistCurrent();
     $("chk-3ds-bgm").onchange = () => persistCurrent();
     $("chk-3ds-reuse-bgm").onchange = () => persistCurrent();
@@ -1926,7 +2052,7 @@
         };
         loader.src = url;
       }
-      if (save) persistCurrent();
+      if (save) persistCurrent(true);
     }
     $("sld-3ds-top").oninput = () => apply3dsTime("top", $("sld-3ds-top").value, false, false);
     $("sld-3ds-top").onchange = () => apply3dsTime("top", $("sld-3ds-top").value, true, true);
@@ -1937,12 +2063,12 @@
     $("chk-3ds-top-sub").onchange = () => {
       if (state.current?.source?.video_path) state.live3dsTop = true;
       update3dsPreviewImages();
-      persistCurrent();
+      persistCurrent(true);
     };
     $("chk-3ds-bot-sub").onchange = () => {
       if (state.current?.source?.video_path) state.live3dsBot = true;
       update3dsPreviewImages();
-      persistCurrent();
+      persistCurrent(true);
     };
 
     // --- 3DS Image Framing X / Y / Zoom Controls (Zero-jump delta CSS + live backend render pump!) ---
@@ -2076,14 +2202,14 @@
       const mode = $("sel-3ds-mode")?.value || "slowscroll";
       const isPortrait = mode === "portrait_hinge";
       const t = isPortrait ? "top" : (state.xyTarget === "bot" ? "bot" : "top");
-      const ox = Number($("sld-3ds-ox")?.value || 0);
-      const oy = Number($("sld-3ds-oy")?.value || 0);
-      const zoom = Number($("sld-3ds-zoom")?.value || 100) / 100.0;
+      const ox = numOr($("sld-3ds-ox")?.value, 0);
+      const oy = numOr($("sld-3ds-oy")?.value, 0);
+      const zoom = numOr($("sld-3ds-zoom")?.value, 100) / 100.0;
       state.xy3ds[t] = { ox, oy, zoom };
       syncXyControlsUI();
       applyDeltaTransformOnly();
       pumpXyLiveRender(commit);
-      if (commit) persistCurrent();
+      if (commit) persistCurrent(true);
     }
 
     if ($("btn-3ds-auto-frame")) {
@@ -2441,6 +2567,19 @@
       if (dx !== 0) {
         state.hwScrollPct = Math.max(0, Math.min(100, state.hwScrollPct + dx * 25));
         window.apply3dsTopPan();
+        // Also flip multi-frame bottom screen (PageScroll 1->2->3 / BounceScroll 1->2->3->2) when pressing Left/Right!
+        const botMode = $("sel-3ds-bot-mode")?.value || "single";
+        if (botMode !== "single" && state.current?.source?.video_path && $("sel-3ds-mode")?.value !== "portrait_hinge") {
+          if (botMode === "bouncescroll") {
+            const seq = [0, 1, 2, 1];
+            state.hwBotBounceStep = (state.hwBotBounceStep + (dx > 0 ? 1 : 3)) % 4;
+            state.hwBotPage = seq[state.hwBotBounceStep];
+          } else {
+            state.hwBotPage = (state.hwBotPage + (dx > 0 ? 1 : 2)) % 3;
+          }
+          state.live3dsBot = true;
+          scrub3dsBot(build3dsFrameUrl(state.current.id, activeBotTimeSec(), "bot"), true);
+        }
       }
       if (state.hwBannerMode !== 4) state.hwBannerMode = 0;
       window.render3dsInteractiveGrid();
@@ -2568,7 +2707,10 @@
       apply3dsFilterClasses();
       savePrefsToDisk({ show_hud_3ds: $("chk-3ds-hud").checked });
     };
-    $("chk-3ds-rgb565").onchange = update3dsPreviewImages;
+    $("chk-3ds-rgb565").onchange = () => {
+      savePrefsToDisk({ rgb565_3ds: $("chk-3ds-rgb565").checked });
+      update3dsPreviewImages();
+    };
     $("sld-3ds-bgm-max").oninput = () => {
       $("lbl-3ds-bgm-max").textContent = `${$("sld-3ds-bgm-max").value}s`;
       update3dsBudgetBar();
@@ -2603,9 +2745,11 @@
       savePrefsToDisk({ show_hud_psv: $("chk-psv-hud").checked });
     };
     $("chk-psv-vtvsim").onchange = () => {
+      savePrefsToDisk({ vtvsim_psv: $("chk-psv-vtvsim").checked });
       if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
     };
     $("chk-psv-animate").onchange = () => {
+      savePrefsToDisk({ animate_psv: $("chk-psv-animate").checked });
       if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
     };
     $("sld-psv-gain").oninput = () => {
@@ -2657,10 +2801,14 @@
       }
       if (pf.panel_filter_3ds && $("sel-3ds-panel-filter")) $("sel-3ds-panel-filter").value = pf.panel_filter_3ds;
       if (typeof pf.show_hud_3ds === "boolean" && $("chk-3ds-hud")) $("chk-3ds-hud").checked = pf.show_hud_3ds;
+      if (typeof pf.rgb565_3ds === "boolean" && $("chk-3ds-rgb565")) $("chk-3ds-rgb565").checked = pf.rgb565_3ds;
       if (pf.panel_filter_psv && $("sel-psv-panel-filter")) $("sel-psv-panel-filter").value = pf.panel_filter_psv;
       if (typeof pf.show_hud_psv === "boolean" && $("chk-psv-hud")) $("chk-psv-hud").checked = pf.show_hud_psv;
+      if (typeof pf.vtvsim_psv === "boolean" && $("chk-psv-vtvsim")) $("chk-psv-vtvsim").checked = pf.vtvsim_psv;
+      if (typeof pf.animate_psv === "boolean" && $("chk-psv-animate")) $("chk-psv-animate").checked = pf.animate_psv;
       apply3dsFilterClasses();
       applyPsvFilterClasses();
+      update3dsPreviewImages();
       setStatus(`已载入 ${state.projects.length} 套主题项目`);
     } catch (e) {
       setStatus(`初始化失败: ${e.message}`);

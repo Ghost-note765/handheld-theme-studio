@@ -115,6 +115,9 @@ def new_project_dict(
             "top_pan_style": "triptych",  # triptych | mirror
             "top_pan_times": [15.0, 37.0, 59.0],
             "bottom_time_sec": 45.0,
+            "bottom_mode": "single",  # single | pagescroll | bouncescroll | slowscroll
+            "bottom_page_times": [45.0, 67.0, 89.0],
+            "preview_dirty": False,
             "top_image_override": "",
             "bottom_image_override": "",
             "top_crop_subtitle": False,
