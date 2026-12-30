@@ -4,8 +4,9 @@ workspace/
 # Local compiled/downloaded binaries (macOS & Windows)
 bin/
 
-# Generated macOS .app bundle (run: python3 build_app_bundle.py)
+# Generated macOS .app bundle & release zips (run: build_app_bundle.py / build_release_packages.py)
 Handheld Theme Studio.app/
+dist/
 
 # User-supplied optional custom Vita base icon packs
 assets/psv_base_icons/
