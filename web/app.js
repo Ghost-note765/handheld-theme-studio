@@ -11,7 +11,49 @@
     activeJobId: null,
     jobPollTimer: null,
     view3dsMode: "built", // built (shows actual finished 3DS art in mockup) | live (shows slider video frames)
+    live3dsTop: false,
+    live3dsBot: false,
   };
+
+  // Zero-flicker throttled live frame scrubber: preloads offscreen so dragging never flashes black,
+  // and collapses rapid drag events so only the newest timestamp is fetched next.
+  function createLiveScrubber(getImgEl) {
+    let timer = null;
+    let inFlight = false;
+    let pendingUrl = null;
+
+    function pump() {
+      if (inFlight || !pendingUrl) return;
+      const url = pendingUrl;
+      pendingUrl = null;
+      inFlight = true;
+      const loader = new Image();
+      loader.onload = () => {
+        const el = getImgEl();
+        if (el) el.src = url;
+        inFlight = false;
+        if (pendingUrl) pump();
+      };
+      loader.onerror = () => {
+        inFlight = false;
+        if (pendingUrl) pump();
+      };
+      loader.src = url;
+    }
+
+    return function request(url, immediate = false) {
+      pendingUrl = url;
+      if (timer) clearTimeout(timer);
+      if (immediate) {
+        pump();
+      } else {
+        timer = setTimeout(pump, 75);
+      }
+    };
+  }
+
+  const scrub3dsTop = createLiveScrubber(() => $("img-3ds-top"));
+  const scrub3dsBot = createLiveScrubber(() => $("img-3ds-bot"));
 
   const $ = (id) => document.getElementById(id);
 
@@ -144,6 +186,8 @@
       state.currentId = pid;
       state.current = data.project;
       state.view3dsMode = state.current.build?.preview_3ds_path ? "built" : "live";
+      state.live3dsTop = !state.current.build?.preview_3ds_path;
+      state.live3dsBot = !state.current.build?.preview_3ds_path;
       $("window-title").textContent = `Handheld Theme Studio — ${state.current.title || state.current.id}`;
       renderDrawer();
       renderCurrentProject();
@@ -185,6 +229,11 @@
     $("sel-3ds-mode").value = c3.mode || "slowscroll";
     $("sld-3ds-hinge").value = c3.hinge_gap_px || 56;
     $("lbl-3ds-hinge").textContent = `${c3.hinge_gap_px || 56}px`;
+    const hasVideo = !!p.source?.video_path;
+    $("sld-3ds-top").disabled = !hasVideo;
+    $("sld-3ds-bot").disabled = !hasVideo;
+    $("sld-3ds-top").title = hasVideo ? "拖动实时预览上屏帧" : "静态图片主题，无视频时间轴";
+    $("sld-3ds-bot").title = hasVideo ? "拖动实时预览下屏帧" : "静态图片主题，无视频时间轴";
     $("sld-3ds-top").max = dur;
     $("sld-3ds-bot").max = dur;
     $("sld-3ds-top").value = c3.top_time_sec || 15;
@@ -375,7 +424,19 @@
       wrap.className = "swatch-item";
       const val = pal[k] || "#26f7d9";
       wrap.innerHTML = `<input type="color" value="${val}" /><span>${label}</span>`;
-      wrap.querySelector("input").onchange = (e) => {
+      const inp = wrap.querySelector("input");
+      let palTimer = null;
+      inp.oninput = (e) => {
+        state.current.theme_3ds.palette[k] = e.target.value;
+        if (palTimer) clearTimeout(palTimer);
+        palTimer = setTimeout(() => {
+          if (state.current?.source?.video_path) {
+            state.live3dsBot = true;
+            scrub3dsBot(build3dsFrameUrl(state.current.id, $("sld-3ds-bot").value || 45, "bot"), true);
+          }
+        }, 120);
+      };
+      inp.onchange = (e) => {
         state.current.theme_3ds.palette[k] = e.target.value;
         update3dsPreviewImages();
       };
@@ -448,7 +509,8 @@
     apply3dsFilterClasses();
     const hasVideo = !!p.source?.video_path;
     const hasBuilt = !!p.build?.preview_3ds_path;
-    const useBuiltInMockup = hasBuilt && (state.view3dsMode === "built" || !hasVideo);
+    const useTopLive = hasVideo && (state.view3dsMode === "live" || state.live3dsTop || !hasBuilt);
+    const useBotLive = hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt);
 
     $("n3ds-mockup-live").style.display = "flex";
     $("n3ds-mockup-built").style.display = "none";
@@ -457,15 +519,19 @@
     $("n3ds-hinge-bar").style.height = `${Math.max(22, Math.round(hinge * 0.6))}px`;
     $("n3ds-hinge-bar").textContent = `3DS HINGE GAP (${hinge}px)`;
     const useSim = $("chk-3ds-rgb565")?.checked !== false;
-    $("mask-3ds-top-sub").style.display = !useBuiltInMockup && !useSim && $("chk-3ds-top-sub").checked ? "flex" : "none";
-    $("mask-3ds-bot-sub").style.display = !useBuiltInMockup && !useSim && $("chk-3ds-bot-sub").checked ? "flex" : "none";
+    $("mask-3ds-top-sub").style.display = useTopLive && !useSim && $("chk-3ds-top-sub").checked ? "flex" : "none";
+    $("mask-3ds-bot-sub").style.display = useBotLive && !useSim && $("chk-3ds-bot-sub").checked ? "flex" : "none";
 
-    if (useBuiltInMockup) {
+    if (useTopLive) {
+      scrub3dsTop(build3dsFrameUrl(p.id, $("sld-3ds-top").value || 15, "top"), true);
+    } else if (hasBuilt) {
       $("img-3ds-top").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top`;
+    }
+
+    if (useBotLive) {
+      scrub3dsBot(build3dsFrameUrl(p.id, $("sld-3ds-bot").value || 45, "bot"), true);
+    } else if (hasBuilt) {
       $("img-3ds-bot").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot`;
-    } else if (hasVideo) {
-      $("img-3ds-top").src = build3dsFrameUrl(p.id, $("sld-3ds-top").value || 15, "top");
-      $("img-3ds-bot").src = build3dsFrameUrl(p.id, $("sld-3ds-bot").value || 45, "bot");
     }
   }
 
@@ -560,13 +626,19 @@
       const sld = card.querySelector('input[type="range"]');
       const lbl = card.querySelector(".psv-page-controls span");
       const img = card.querySelector("img");
+      const scrubPage = createLiveScrubber(() => img);
+      sld.disabled = !hasVideo;
       sld.oninput = () => {
-        lbl.textContent = `${Number(sld.value).toFixed(1)}s`;
+        const t = Number(sld.value);
+        lbl.textContent = `${t.toFixed(1)}s`;
+        if (img && hasVideo) {
+          scrubPage(buildPsvFrameUrl(p.id, t), false);
+        }
       };
       sld.onchange = async () => {
         pg.start_sec = Number(sld.value);
         if (img && hasVideo) {
-          img.src = buildPsvFrameUrl(p.id, pg.start_sec);
+          scrubPage(buildPsvFrameUrl(p.id, pg.start_sec), true);
         }
         await persistCurrent();
       };
@@ -958,18 +1030,58 @@
     $("drawer-search").oninput = renderDrawer;
 
     // 3DS Live controls
-    $("btn-3ds-view-live").onclick = () => { state.view3dsMode = "live"; update3dsPreviewImages(); };
-    $("btn-3ds-view-built").onclick = () => { state.view3dsMode = "built"; update3dsPreviewImages(); };
+    $("btn-3ds-view-live").onclick = () => {
+      state.view3dsMode = "live";
+      state.live3dsTop = true;
+      state.live3dsBot = true;
+      update3dsPreviewImages();
+    };
+    $("btn-3ds-view-built").onclick = () => {
+      state.view3dsMode = "built";
+      state.live3dsTop = false;
+      state.live3dsBot = false;
+      update3dsPreviewImages();
+    };
     $("sld-3ds-hinge").oninput = () => {
       $("lbl-3ds-hinge").textContent = `${$("sld-3ds-hinge").value}px`;
       update3dsPreviewImages();
     };
-    $("sld-3ds-top").oninput = () => { $("lbl-3ds-top").textContent = `${Number($("sld-3ds-top").value).toFixed(1)}s`; };
-    $("sld-3ds-top").onchange = () => { state.view3dsMode = "live"; update3dsPreviewImages(); };
-    $("sld-3ds-bot").oninput = () => { $("lbl-3ds-bot").textContent = `${Number($("sld-3ds-bot").value).toFixed(1)}s`; };
-    $("sld-3ds-bot").onchange = () => { state.view3dsMode = "live"; update3dsPreviewImages(); };
-    $("chk-3ds-top-sub").onchange = update3dsPreviewImages;
-    $("chk-3ds-bot-sub").onchange = update3dsPreviewImages;
+    $("sld-3ds-top").oninput = () => {
+      const t = Number($("sld-3ds-top").value);
+      $("lbl-3ds-top").textContent = `${t.toFixed(1)}s`;
+      if (state.current?.source?.video_path) {
+        state.live3dsTop = true;
+        scrub3dsTop(build3dsFrameUrl(state.current.id, t, "top"), false);
+      }
+    };
+    $("sld-3ds-top").onchange = () => {
+      if (state.current?.source?.video_path) {
+        state.live3dsTop = true;
+        scrub3dsTop(build3dsFrameUrl(state.current.id, $("sld-3ds-top").value, "top"), true);
+      }
+    };
+    $("sld-3ds-bot").oninput = () => {
+      const t = Number($("sld-3ds-bot").value);
+      $("lbl-3ds-bot").textContent = `${t.toFixed(1)}s`;
+      if (state.current?.source?.video_path) {
+        state.live3dsBot = true;
+        scrub3dsBot(build3dsFrameUrl(state.current.id, t, "bot"), false);
+      }
+    };
+    $("sld-3ds-bot").onchange = () => {
+      if (state.current?.source?.video_path) {
+        state.live3dsBot = true;
+        scrub3dsBot(build3dsFrameUrl(state.current.id, $("sld-3ds-bot").value, "bot"), true);
+      }
+    };
+    $("chk-3ds-top-sub").onchange = () => {
+      if (state.current?.source?.video_path) state.live3dsTop = true;
+      update3dsPreviewImages();
+    };
+    $("chk-3ds-bot-sub").onchange = () => {
+      if (state.current?.source?.video_path) state.live3dsBot = true;
+      update3dsPreviewImages();
+    };
     $("sel-3ds-panel-filter").onchange = apply3dsFilterClasses;
     $("chk-3ds-hud").onchange = apply3dsFilterClasses;
     $("chk-3ds-rgb565").onchange = update3dsPreviewImages;
