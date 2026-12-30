@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.21" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.22" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -40,7 +40,13 @@
             <button class="aqua-btn aqua-btn-small" id="btn-drawer-new">+ 新建</button>
           </div>
         </div>
-        <input type="text" class="aqua-input" id="drawer-search" placeholder="筛选主题名 / ID…" />
+        <input type="text" class="aqua-input" id="drawer-search" placeholder="筛选主题名 / 文件夹 / ID…" />
+        <div class="drawer-folder-bar">
+          <select class="aqua-select flex-1" id="drawer-folder-filter" style="height:21px; font-size:11px;">
+            <option value="__all__">全部文件夹</option>
+          </select>
+          <button type="button" class="aqua-btn aqua-btn-small" id="btn-drawer-toggle-folders" title="全部展开 / 折叠文件夹" style="min-width:34px; padding:0 6px;">折叠</button>
+        </div>
         <div class="drawer-list" id="drawer-list"></div>
       </aside>
 
@@ -149,6 +155,11 @@
                   <div class="form-row">
                     <label>作者 / 提供方：</label>
                     <input class="aqua-input flex-1" id="inp-provider" />
+                  </div>
+                  <div class="form-row">
+                    <label>所属文件夹：</label>
+                    <input class="aqua-input flex-1" id="inp-folder" list="folder-datalist" placeholder="输入或选择分类文件夹（留空归入未分类）" />
+                    <datalist id="folder-datalist"></datalist>
                   </div>
                 </div>
                 <div>
@@ -733,6 +744,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.26"></script>
+  <script src="/app.js?v=1.0.27"></script>
 </body>
 </html>

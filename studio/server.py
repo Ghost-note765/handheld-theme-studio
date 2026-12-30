@@ -69,6 +69,7 @@ from .models import (
     save_consoles,
     save_prefs,
     save_project,
+    slugify_id,
 )
 from .validator import validate_3ds_zip, validate_psv_theme
 
@@ -724,6 +725,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     audio_path=(body.get("audio_path") or "").strip(),
                     short_title=(body.get("short_title") or "").strip(),
                     provider=(body.get("provider") or "Handheld Studio").strip(),
+                    folder=(body.get("folder") or "").strip(),
                 )
                 # Ensure unique id
                 base_id = proj["id"]
@@ -733,6 +735,129 @@ class StudioHandler(BaseHTTPRequestHandler):
                     idx += 1
                 save_project(proj)
                 self._send_json({"project": proj}, 201)
+                return
+
+            if path == "/api/projects/batch":
+                items = body.get("items") or []
+                folder = (body.get("folder") or "").strip()
+                cookies_browser = (body.get("cookies_browser") or "").strip()
+                auto_ingest = bool(body.get("auto_ingest", True))
+                auto_build = bool(body.get("auto_build", False))
+                if not items:
+                    self._send_json({"error": "No batch URLs or files provided"}, 400)
+                    return
+
+                # Compute next numeric prefix (e.g. 24_, 25_, ...) cleanly
+                existing_nums = []
+                for ep in list_projects():
+                    m_num = re.match(r"^(\d+)_", ep.get("id", ""))
+                    if m_num:
+                        existing_nums.append(int(m_num.group(1)))
+                next_num = (max(existing_nums) + 1) if existing_nums else 1
+
+                created: List[Dict[str, Any]] = []
+                for raw in items:
+                    title = (raw.get("title") or "").strip()
+                    url = (raw.get("url") or "").strip()
+                    vpath = (raw.get("video_path") or "").strip()
+                    if not url and not vpath:
+                        continue
+                    prefix = f"{next_num:02d}"
+                    next_num += 1
+                    base_title = title or (Path(vpath).stem if vpath else f"Batch_{prefix}")
+                    pid = f"{prefix}_{slugify_id(base_title, prefix=f'theme_{prefix}')}"
+                    if pid.startswith(f"{prefix}_{prefix}_"):
+                        pid = pid[len(prefix) + 1:]
+                    base_id = pid
+                    k = 2
+                    while load_project(pid) is not None:
+                        pid = f"{base_id}_{k}"
+                        k += 1
+                    proj = new_project_dict(
+                        project_id=pid,
+                        title=base_title,
+                        youtube_url=url,
+                        video_path=vpath,
+                        short_title=base_title[:20],
+                        provider=(body.get("provider") or "Handheld Studio").strip(),
+                        folder=folder,
+                    )
+                    proj["source"]["cookies_browser"] = cookies_browser
+                    save_project(proj)
+                    created.append(proj)
+
+                if not created:
+                    self._send_json({"error": "No valid URLs or paths found"}, 400)
+                    return
+
+                if not auto_ingest and not auto_build:
+                    self._send_json({"projects": created, "count": len(created)}, 201)
+                    return
+
+                created_ids = [p["id"] for p in created]
+
+                def _do_batch(log_cb, prog_cb):
+                    total = max(1, len(created_ids))
+                    done_list = []
+                    for bi, bpid in enumerate(created_ids):
+                        bp = load_project(bpid)
+                        if not bp:
+                            continue
+                        pdir = project_dir(bpid)
+                        base_pct = int((bi / total) * 100)
+                        span = max(1, int(100 / total))
+                        log_cb(f"\n=== [{bi + 1}/{total}] {bp['title']} ({bpid}) ===")
+                        try:
+                            cur_v = bp["source"].get("video_path") or ""
+                            cur_a = bp["source"].get("audio_path") or ""
+                            m_url = bp["source"].get("source_url") or bp["source"].get("youtube_url") or ""
+                            if m_url and (not cur_v or not Path(cur_v).is_file()):
+                                log_cb(f"Downloading media: {m_url}")
+                                dl = download_media_url(
+                                    m_url, pdir / "source", cookies_from_browser=cookies_browser, log_cb=log_cb
+                                )
+                                cur_v = dl["video_path"]
+                                cur_a = dl["audio_path"]
+                                if dl.get("title") and bp["title"].startswith("Batch_"):
+                                    bp["title"] = dl["title"]
+                                    bp["short_title"] = dl["title"][:20]
+                                bp["source"]["youtube_url"] = dl.get("clean_url") or m_url
+                                bp["source"]["source_url"] = dl.get("clean_url") or m_url
+                            if cur_v and Path(cur_v).is_file():
+                                bp["source"]["video_path"] = cur_v
+                                bp["source"]["audio_path"] = cur_a if (cur_a and Path(cur_a).is_file()) else cur_v
+                                pmeta = probe_video(cur_v)
+                                bp["source"].update(pmeta)
+                                if pmeta.get("is_portrait"):
+                                    bp["theme_3ds"]["mode"] = "portrait_hinge"
+                                prog_cb(min(99, base_pct + int(span * 0.4)))
+                                strip_res = generate_filmstrip_and_autopick(
+                                    cur_v, pdir / "filmstrip", count=18, num_psv_pages=len(bp["theme_psv"]["pages"]) or 7
+                                )
+                                bp["source"]["filmstrip"] = strip_res["filmstrip"]
+                                bp["theme_3ds"]["top_time_sec"] = strip_res["recommended_3ds"]["top_time_sec"]
+                                bp["theme_3ds"]["bottom_time_sec"] = strip_res["recommended_3ds"]["bottom_time_sec"]
+                                bp["theme_psv"]["pages"] = strip_res["recommended_psv_pages"]
+                                if strip_res.get("recommended_palette"):
+                                    bp["theme_3ds"]["palette"] = strip_res["recommended_palette"]
+                                save_project(bp)
+                                prog_cb(min(99, base_pct + int(span * 0.6)))
+                                if auto_build:
+                                    if bp["theme_3ds"].get("enabled", True):
+                                        build_3ds_theme(bp, log_cb=log_cb)
+                                        bp = load_project(bpid)
+                                    if bp["theme_psv"].get("enabled", True):
+                                        build_psv_theme(bp, log_cb=log_cb)
+                                        bp = load_project(bpid)
+                            done_list.append({"id": bpid, "ok": True})
+                        except Exception as ex_b:
+                            log_cb(f"[ERROR] {bpid}: {ex_b}")
+                            done_list.append({"id": bpid, "ok": False, "error": str(ex_b)})
+                        prog_cb(min(100, int(((bi + 1) / total) * 100)))
+                    return {"count": len(created_ids), "results": done_list}
+
+                jid = start_job("batch", f"{len(created_ids)} items", _do_batch)
+                self._send_json({"projects": created, "count": len(created), "job_id": jid}, 202)
                 return
 
             if path == "/api/import-existing":
@@ -1065,7 +1190,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if not proj:
                     self._send_json({"error": f"Project {pid} not found"}, 404)
                     return
-                for key in ("title", "short_title", "provider"):
+                for key in ("title", "short_title", "provider", "folder"):
                     if key in body:
                         proj[key] = body[key]
                 if "source" in body and isinstance(body["source"], dict):

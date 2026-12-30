@@ -1786,6 +1786,79 @@ html, body {
   box-shadow: 0 0 0 2px var(--ui-gel-hi);
 }
 
+/* --- Drawer Collapsible Folders & Batch Modal Mode --- */
+.drawer-folder-bar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 6px;
+}
+.drawer-folder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: linear-gradient(180deg, #ffffff 0%, var(--ui-row-stripe) 100%);
+  border-bottom: 1px solid #d4dbe6;
+  cursor: pointer;
+  user-select: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ui-gel-text);
+}
+.drawer-folder-head:hover {
+  background: var(--ui-row-hover);
+}
+.drawer-folder-left {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.drawer-folder-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.drawer-folder-cnt {
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.08);
+  font-size: 10px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.drawer-folder-items.collapsed {
+  display: none;
+}
+.drawer-folder-items .drawer-item {
+  padding-left: 16px;
+}
+.sheet-mode-bar {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.aqua-textarea {
+  width: 100%;
+  min-height: 110px;
+  padding: 6px 8px;
+  font-family: var(--aqua-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #141414;
+  background: #fff;
+  border: 1px solid #8a8a8a;
+  border-radius: 4px;
+  resize: vertical;
+  outline: none;
+}
+.aqua-textarea:focus {
+  border-color: var(--ui-gel-border);
+  box-shadow: 0 0 0 2px var(--ui-gel-hi);
+}
+
 /* --- PS Vita Page Transition Animation Demo Stage --- */
 .psv-fx-stage {
   position: relative;

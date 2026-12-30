@@ -81,6 +81,7 @@ def new_project_dict(
     audio_path: str = "",
     short_title: str = "",
     provider: str = "Handheld Studio",
+    folder: str = "",
 ) -> Dict[str, Any]:
     now = time.strftime("%Y-%m-%dT%H:%M:%S")
     pid = slugify_id(project_id or title)
@@ -91,6 +92,7 @@ def new_project_dict(
         "title": title or pid,
         "short_title": st,
         "provider": provider,
+        "folder": (folder or "").strip(),
         "created_at": now,
         "updated_at": now,
         "imported": False,

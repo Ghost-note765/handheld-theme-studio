@@ -31,6 +31,8 @@
     },
     hwBotPage: 0,          // active bottom-screen frame index (0..2) for PageScroll / BounceScroll
     hwBotBounceStep: 0,    // 0->1->2->1 cycle index for BounceScroll
+    collapsedFolders: {},  // { folderName: true } persisted in prefs.json
+    folderFilter: "__all__",
   };
 
   function numOr(v, fallback) {
@@ -493,37 +495,117 @@
     $("sheet-backdrop").classList.remove("open");
   }
 
-  // --- Drawer & Project Loading ---
+  // --- Drawer & Project Loading (with Collapsible Folders) ---
+  function allFolderNames() {
+    const set = new Set();
+    state.projects.forEach((p) => {
+      const f = (p.folder || "").trim();
+      if (f) set.add(f);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "zh-CN"));
+  }
+
+  function refreshFolderSelectors() {
+    const folders = allFolderNames();
+    const sel = $("drawer-folder-filter");
+    if (sel) {
+      const cur = state.folderFilter || "__all__";
+      const opts = [
+        `<option value="__all__">全部文件夹 (${state.projects.length})</option>`,
+        ...folders.map((f) => {
+          const cnt = state.projects.filter((p) => (p.folder || "").trim() === f).length;
+          return `<option value="${escapeHtml(f)}">${escapeHtml(f)} (${cnt})</option>`;
+        }),
+      ];
+      const uncatCnt = state.projects.filter((p) => !(p.folder || "").trim()).length;
+      if (uncatCnt > 0) opts.push(`<option value="__uncat__">未分类 (${uncatCnt})</option>`);
+      sel.innerHTML = opts.join("");
+      sel.value = Array.from(sel.options).some((o) => o.value === cur) ? cur : "__all__";
+      state.folderFilter = sel.value;
+    }
+    const dl = $("folder-datalist");
+    if (dl) {
+      dl.innerHTML = folders.map((f) => `<option value="${escapeHtml(f)}"></option>`).join("");
+    }
+  }
+
   function renderDrawer() {
+    refreshFolderSelectors();
     const q = ($("drawer-search").value || "").trim().toLowerCase();
+    const fFilter = state.folderFilter || "__all__";
     const list = $("drawer-list");
-    const filtered = state.projects.filter(
-      (p) => !q || p.id.toLowerCase().includes(q) || (p.title || "").toLowerCase().includes(q)
-    );
+    const filtered = state.projects.filter((p) => {
+      const pf = (p.folder || "").trim();
+      if (fFilter === "__uncat__" && pf) return false;
+      if (fFilter !== "__all__" && fFilter !== "__uncat__" && pf !== fFilter) return false;
+      if (!q) return true;
+      return p.id.toLowerCase().includes(q)
+        || (p.title || "").toLowerCase().includes(q)
+        || pf.toLowerCase().includes(q);
+    });
     $("drawer-count").textContent = String(filtered.length);
     list.innerHTML = "";
     if (!filtered.length) {
-      list.innerHTML = `<div style="padding:16px; text-align:center; color:#666; font-size:12px;">暂无项目，点「新建」或「导入旧库」</div>`;
+      list.innerHTML = `<div style="padding:16px; text-align:center; color:#666; font-size:12px;">暂无匹配项目，点「+ 新建」或切回全部文件夹</div>`;
       return;
     }
+
+    // Group filtered projects by folder (unassigned at end as "未分类")
+    const groups = new Map();
     filtered.forEach((p) => {
-      const row = document.createElement("div");
-      row.className = "drawer-item" + (p.id === state.currentId ? " active" : "");
-      const v3 = p.build?.validation_3ds;
-      const vp = p.build?.validation_psv;
-      const led3 = v3 ? (v3.passed ? "led-ok" : "led-err") : (p.build?.zip_3ds_path ? "led-warn" : "led-off");
-      const ledp = vp ? (vp.passed ? "led-ok" : "led-err") : (p.build?.dir_psv_path ? "led-warn" : "led-off");
-      row.innerHTML = `
-        <div class="drawer-item-main">
-          <div class="drawer-item-title">${escapeHtml(p.title || p.id)}</div>
-          <div class="drawer-item-sub">${escapeHtml(p.id)}</div>
+      const key = (p.folder || "").trim() || "未分类";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(p);
+    });
+    const orderedKeys = Array.from(groups.keys()).sort((a, b) => {
+      if (a === "未分类") return 1;
+      if (b === "未分类") return -1;
+      return a.localeCompare(b, "zh-CN");
+    });
+
+    const folderIconSvg = `<svg width="13" height="13" viewBox="0 0 24 24" fill="var(--ui-gel-mid)" stroke="var(--ui-gel-border)" stroke-width="1.8" style="flex-shrink:0;"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.8l1.8 2h8.4A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5v-11Z"/></svg>`;
+
+    orderedKeys.forEach((fname) => {
+      const items = groups.get(fname);
+      const isCollapsed = !q && fFilter === "__all__" && !!state.collapsedFolders[fname];
+      const head = document.createElement("div");
+      head.className = "drawer-folder-head";
+      head.innerHTML = `
+        <div class="drawer-folder-left">
+          <span style="font-size:10px; width:10px;">${isCollapsed ? "▸" : "▾"}</span>
+          ${folderIconSvg}
+          <span class="drawer-folder-name">${escapeHtml(fname)}</span>
         </div>
-        <div class="drawer-badges">
-          <span class="led ${led3}" title="3DS Status"></span>
-          <span class="led ${ledp}" title="PSV Status"></span>
-        </div>`;
-      row.onclick = () => selectProject(p.id);
-      list.appendChild(row);
+        <span class="drawer-folder-cnt">${items.length}</span>`;
+      const body = document.createElement("div");
+      body.className = "drawer-folder-items" + (isCollapsed ? " collapsed" : "");
+      head.onclick = () => {
+        const next = !state.collapsedFolders[fname];
+        state.collapsedFolders[fname] = next;
+        savePrefsToDisk({ collapsed_folders: state.collapsedFolders });
+        renderDrawer();
+      };
+      items.forEach((p) => {
+        const row = document.createElement("div");
+        row.className = "drawer-item" + (p.id === state.currentId ? " active" : "");
+        const v3 = p.build?.validation_3ds;
+        const vp = p.build?.validation_psv;
+        const led3 = v3 ? (v3.passed ? "led-ok" : "led-err") : (p.build?.zip_3ds_path ? "led-warn" : "led-off");
+        const ledp = vp ? (vp.passed ? "led-ok" : "led-err") : (p.build?.dir_psv_path ? "led-warn" : "led-off");
+        row.innerHTML = `
+          <div class="drawer-item-main">
+            <div class="drawer-item-title">${escapeHtml(p.title || p.id)}</div>
+            <div class="drawer-item-sub">${escapeHtml(p.id)}</div>
+          </div>
+          <div class="drawer-badges">
+            <span class="led ${led3}" title="3DS Status"></span>
+            <span class="led ${ledp}" title="PSV Status"></span>
+          </div>`;
+        row.onclick = () => selectProject(p.id);
+        body.appendChild(row);
+      });
+      list.appendChild(head);
+      list.appendChild(body);
     });
   }
 
@@ -606,6 +688,7 @@
     $("inp-title").value = p.title || "";
     $("inp-short-title").value = p.short_title || "";
     $("inp-provider").value = p.provider || "";
+    if ($("inp-folder")) $("inp-folder").value = p.folder || "";
     $("inp-yt-url").value = p.source?.source_url || p.source?.youtube_url || "";
     $("sel-cookies-browser").value = p.source?.cookies_browser || "";
     $("inp-video-path").value = p.source?.video_path || "";
@@ -1433,6 +1516,7 @@
     p.title = $("inp-title").value.trim() || p.id;
     p.short_title = $("inp-short-title").value.trim() || p.title.slice(0, 20);
     p.provider = $("inp-provider").value.trim() || "Handheld Studio";
+    if ($("inp-folder")) p.folder = $("inp-folder").value.trim();
     p.source.youtube_url = $("inp-yt-url").value.trim();
     p.source.source_url = p.source.youtube_url;
     p.source.cookies_browser = $("sel-cookies-browser").value;
@@ -1654,35 +1738,118 @@
 
   // --- Actions ---
   function openNewThemeSheet() {
+    let mode = "single";
+    const curFolder = (state.folderFilter && !state.folderFilter.startsWith("__"))
+      ? state.folderFilter
+      : (state.current?.folder || "");
+    const folderOpts = allFolderNames().map((f) => `<option value="${escapeHtml(f)}"></option>`).join("");
     openSheet({
       icon: ICON_APP,
       title: "新建双平台主题项目",
-      desc: "粘贴 YouTube / B站链接（支持 BV 号、b23.tv、分P、分享文案）或本地 MP4 路径；创建后可直接拉流抽帧并生成 3DS + PSV 双套主题。",
+      desc: "支持单个新建或批量粘贴多条 YouTube / B站链接（BV 号、b23.tv、分P、分享文案）并自动归类到指定文件夹。",
       html: `
-        <div class="form-row"><label style="width:90px;">主题标题：</label><input class="aqua-input flex-1" id="sh-title" placeholder="例如：24_ZUTOMAYO_StudyMe（留空自动抓标题）" /></div>
-        <div class="form-row"><label style="width:90px;">视频链接：</label><input class="aqua-input flex-1" id="sh-yt" placeholder="https://www.bilibili.com/video/BV... 或 youtu.be/..." /></div>
-        <div class="form-row"><label style="width:90px;">或本地 MP4：</label><input class="aqua-input flex-1" id="sh-vid" placeholder="/Users/..." /></div>`,
+        <div class="sheet-mode-bar">
+          <button type="button" class="aqua-btn aqua-btn-small aqua-btn-primary" id="sh-mode-single">单个创建</button>
+          <button type="button" class="aqua-btn aqua-btn-small" id="sh-mode-batch">批量模式（多条链接）</button>
+        </div>
+        <div class="form-row">
+          <label style="width:86px;">归入文件夹：</label>
+          <input class="aqua-input flex-1" id="sh-folder" list="sh-folder-list" value="${escapeHtml(curFolder)}" placeholder="选已有文件夹或键入新文件夹名（可留空）" />
+          <datalist id="sh-folder-list">${folderOpts}</datalist>
+        </div>
+        <div id="sh-pane-single">
+          <div class="form-row"><label style="width:86px;">主题标题：</label><input class="aqua-input flex-1" id="sh-title" placeholder="例如：24_ZUTOMAYO_StudyMe（留空自动抓标题）" /></div>
+          <div class="form-row"><label style="width:86px;">视频链接：</label><input class="aqua-input flex-1" id="sh-yt" placeholder="https://www.bilibili.com/video/BV... 或 youtu.be/..." /></div>
+          <div class="form-row"><label style="width:86px;">或本地 MP4：</label><input class="aqua-input flex-1" id="sh-vid" placeholder="/Users/..." /></div>
+        </div>
+        <div id="sh-pane-batch" style="display:none;">
+          <textarea class="aqua-textarea" id="sh-batch-urls" placeholder="每行一条链接（也支持空格分隔或「标题 | 链接」格式）：&#10;https://youtu.be/...&#10;BV1xx411c7mD&#10;夜游新曲 | https://b23.tv/..."></textarea>
+          <div style="display:flex; gap:14px; margin-top:8px; font-size:11.5px; flex-wrap:wrap;">
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="sh-batch-ingest" checked /> 创建后自动拉流抽帧并选帧</label>
+            <label style="display:flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" id="sh-batch-build" /> 顺便自动构建 3DS + PSV 成品</label>
+          </div>
+        </div>`,
       buttons: [
         { label: "取消", onClick: closeSheet },
         {
           label: "创建项目",
           primary: true,
           onClick: async () => {
-            const title = $("sh-title").value.trim() || `theme_${Date.now()}`;
-            const yt = $("sh-yt").value.trim();
-            const vid = $("sh-vid").value.trim();
-            closeSheet();
-            const res = await api("/api/projects", {
-              method: "POST",
-              body: JSON.stringify({ title, youtube_url: yt, video_path: vid }),
+            const folder = ($("sh-folder")?.value || "").trim();
+            if (mode === "single") {
+              const title = $("sh-title").value.trim() || `theme_${Date.now()}`;
+              const yt = $("sh-yt").value.trim();
+              const vid = $("sh-vid").value.trim();
+              closeSheet();
+              const res = await api("/api/projects", {
+                method: "POST",
+                body: JSON.stringify({ title, youtube_url: yt, video_path: vid, folder }),
+              });
+              await refreshProjects(res.project.id);
+              switchTab("ingest");
+              setStatus(`已创建项目 ${res.project.id}${folder ? `（文件夹：${folder}）` : ""}`);
+              return;
+            }
+            // Batch mode parser: supports newline, space-separated URLs, or "Title | URL"
+            const rawText = ($("sh-batch-urls")?.value || "").trim();
+            const items = [];
+            rawText.split(/\r?\n/).forEach((line) => {
+              const s = line.trim();
+              if (!s) return;
+              if (s.includes("|")) {
+                const [tPart, uPart] = s.split("|", 2).map((x) => x.trim());
+                if (uPart) {
+                  const isPath = uPart.startsWith("/") || /^[A-Za-z]:[\\/]/.test(uPart);
+                  items.push(isPath ? { title: tPart, video_path: uPart } : { title: tPart, url: uPart });
+                }
+                return;
+              }
+              // Allow multiple space-separated links on a single line (just like pasting from chat!)
+              const tokens = s.split(/\s+/).filter(Boolean);
+              const urlTokens = tokens.filter((tk) => /^https?:\/\//i.test(tk) || /^BV[0-9A-Za-z]{8,}/i.test(tk) || /^b23\.tv\//i.test(tk));
+              if (urlTokens.length > 1) {
+                urlTokens.forEach((u) => items.push({ title: "", url: u }));
+              } else {
+                const isPath = s.startsWith("/") || /^[A-Za-z]:[\\/]/.test(s);
+                items.push(isPath ? { title: "", video_path: s } : { title: "", url: s });
+              }
             });
-            await refreshProjects(res.project.id);
-            switchTab("ingest");
-            setStatus(`已创建项目 ${res.project.id}`);
+            if (!items.length) {
+              setStatus("批量列表为空，请粘贴至少一条链接或本地视频路径");
+              return;
+            }
+            const autoIngest = !!$("sh-batch-ingest")?.checked;
+            const autoBuild = !!$("sh-batch-build")?.checked;
+            closeSheet();
+            const res = await api("/api/projects/batch", {
+              method: "POST",
+              body: JSON.stringify({ items, folder, auto_ingest: autoIngest, auto_build: autoBuild }),
+            });
+            await refreshProjects(res.projects?.[0]?.id || null);
+            if (res.job_id) {
+              switchTab("fleet");
+              setStatus(`批量已建 ${res.count} 个项目，后台自动拉流队列执行中…`);
+              watchJob(res.job_id, async () => {
+                await refreshProjects(res.projects?.[0]?.id || null);
+              });
+            } else {
+              setStatus(`批量已创建 ${res.count} 个项目${folder ? `（归入：${folder}）` : ""}`);
+            }
           },
         },
       ],
     });
+    const setMode = (m) => {
+      mode = m;
+      if ($("sh-mode-single")) $("sh-mode-single").classList.toggle("aqua-btn-primary", m === "single");
+      if ($("sh-mode-batch")) $("sh-mode-batch").classList.toggle("aqua-btn-primary", m === "batch");
+      if ($("sh-pane-single")) $("sh-pane-single").style.display = m === "single" ? "block" : "none";
+      if ($("sh-pane-batch")) $("sh-pane-batch").style.display = m === "batch" ? "block" : "none";
+      const submitBtn = document.querySelector("#sheet-footer .aqua-btn-primary");
+      if (submitBtn) submitBtn.textContent = m === "batch" ? "批量创建并启动" : "创建项目";
+    };
+    if ($("sh-mode-single")) $("sh-mode-single").onclick = () => setMode("single");
+    if ($("sh-mode-batch")) $("sh-mode-batch").onclick = () => setMode("batch");
   }
 
   function openAboutSheet() {
@@ -1935,6 +2102,22 @@
     $("btn-status-credits").onclick = openAboutSheet;
 
     $("drawer-search").oninput = renderDrawer;
+    if ($("drawer-folder-filter")) {
+      $("drawer-folder-filter").onchange = () => {
+        state.folderFilter = $("drawer-folder-filter").value;
+        renderDrawer();
+      };
+    }
+    if ($("btn-drawer-toggle-folders")) {
+      $("btn-drawer-toggle-folders").onclick = () => {
+        const names = [...allFolderNames(), "未分类"];
+        const anyOpen = names.some((n) => !state.collapsedFolders[n]);
+        names.forEach((n) => { state.collapsedFolders[n] = anyOpen; });
+        $("btn-drawer-toggle-folders").textContent = anyOpen ? "展开" : "折叠";
+        savePrefsToDisk({ collapsed_folders: state.collapsedFolders });
+        renderDrawer();
+      };
+    }
 
     // 3DS Live controls
     $("btn-3ds-view-live").onclick = () => {
@@ -2022,7 +2205,7 @@
     }
     // Auto-save all text/select metadata inputs on change so nothing is ever lost on tab/project switch!
     [
-      "inp-title", "inp-short-title", "inp-provider", "inp-yt-url",
+      "inp-title", "inp-short-title", "inp-provider", "inp-folder", "inp-yt-url",
       "sel-cookies-browser", "inp-video-path", "inp-audio-path",
       "inp-3ds-zipname", "inp-psv-tid",
     ].forEach((id) => {
@@ -2916,6 +3099,10 @@
       if (typeof pf.show_hud_psv === "boolean" && $("chk-psv-hud")) $("chk-psv-hud").checked = pf.show_hud_psv;
       if (typeof pf.vtvsim_psv === "boolean" && $("chk-psv-vtvsim")) $("chk-psv-vtvsim").checked = pf.vtvsim_psv;
       if (typeof pf.animate_psv === "boolean" && $("chk-psv-animate")) $("chk-psv-animate").checked = pf.animate_psv;
+      if (pf.collapsed_folders && typeof pf.collapsed_folders === "object") {
+        state.collapsedFolders = pf.collapsed_folders;
+        renderDrawer();
+      }
       apply3dsFilterClasses();
       applyPsvFilterClasses();
       update3dsPreviewImages();
