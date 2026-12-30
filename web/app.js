@@ -569,18 +569,31 @@
     const hasBuiltPsv = !!p.build?.dir_psv_path;
     applyPsvFilterClasses();
 
+    const fpsVal = Number(p.theme_psv?.fps || 6);
+    const defaultDur = Math.round(((p.theme_psv?.clip_frames || 21) / fpsVal) * 10) / 10;
+
     pages.forEach((pg, idx) => {
+      const startVal = Number(pg.start_sec || 0);
+      const pgDur =
+        pg.end_sec !== undefined && Number(pg.end_sec) > startVal + 0.4
+          ? Math.round((Number(pg.end_sec) - startVal) * 10) / 10
+          : pg.duration_sec !== undefined && Number(pg.duration_sec) >= 0.8
+          ? Number(pg.duration_sec)
+          : defaultDur;
+      const endVal = Math.min(dur, Math.round((startVal + pgDur) * 10) / 10);
+      const estFrames = Math.max(6, Math.round((endVal - startVal) * fpsVal));
+
       const card = document.createElement("div");
       card.className = "psv-page-card";
       const wantAnim = $("chk-psv-animate")?.checked !== false;
       const imgSrc = hasBuiltPsv
         ? `/api/projects/${encodeURIComponent(p.id)}/preview?kind=${wantAnim ? "psv_anim" : "psv_p"}${idx + 1}`
         : hasVideo
-        ? buildPsvFrameUrl(p.id, pg.start_sec || 0)
+        ? buildPsvFrameUrl(p.id, startVal)
         : "";
       card.innerHTML = `
         <div class="psv-page-head">
-          <span>Page ${idx + 1}</span>
+          <span>Page ${idx + 1} <span style="font-weight:400; color:#4f6480; font-family:var(--aqua-mono);" data-meta-lbl>${(endVal - startVal).toFixed(1)}s · ${estFrames}f</span></span>
           <div style="display:flex; gap:3px;">
             <button class="aqua-btn aqua-btn-small" style="min-width:24px; padding:0 5px;" data-mv="-1" ${idx === 0 ? "disabled" : ""}>←</button>
             <button class="aqua-btn aqua-btn-small" style="min-width:24px; padding:0 5px;" data-mv="1" ${idx === pages.length - 1 ? "disabled" : ""}>→</button>
@@ -600,9 +613,19 @@
           </div>
         </div>
         <div class="psv-page-controls">
-          <div style="display:flex; align-items:center; gap:6px;">
-            <input type="range" class="aqua-slider" min="0" max="${dur}" step="0.5" value="${pg.start_sec || 0}" />
-            <span style="width:46px; font-family:var(--aqua-mono); font-size:11px; text-align:right;">${Number(pg.start_sec || 0).toFixed(1)}s</span>
+          <div class="psv-inout-row">
+            <span class="io-lbl">入点</span>
+            <input type="range" class="aqua-slider" data-in-sld min="0" max="${dur}" step="0.1" value="${startVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+            <input type="number" class="psv-num-box" data-in-num min="0" max="${dur}" step="0.1" value="${startVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+          </div>
+          <div class="psv-inout-row">
+            <span class="io-lbl">出点</span>
+            <input type="range" class="aqua-slider" data-out-sld min="0" max="${dur}" step="0.1" value="${endVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+            <input type="number" class="psv-num-box" data-out-num min="0" max="${dur}" step="0.1" value="${endVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+          </div>
+          <div class="psv-card-foot">
+            <span>范围 <strong data-range-txt>${startVal.toFixed(1)}s → ${endVal.toFixed(1)}s</strong></span>
+            <button class="aqua-btn aqua-btn-small" data-preview-clip ${!hasVideo ? "disabled" : ""}>试播此段</button>
           </div>
         </div>`;
 
@@ -625,24 +648,92 @@
         renderPsvPages(p, dur);
         updatePsvFluidityBar();
       };
-      const sld = card.querySelector('input[type="range"]');
-      const lbl = card.querySelector(".psv-page-controls span");
+
+      const inSld = card.querySelector("[data-in-sld]");
+      const inNum = card.querySelector("[data-in-num]");
+      const outSld = card.querySelector("[data-out-sld]");
+      const outNum = card.querySelector("[data-out-num]");
+      const rangeTxt = card.querySelector("[data-range-txt]");
+      const metaLbl = card.querySelector("[data-meta-lbl]");
+      const prevBtn = card.querySelector("[data-preview-clip]");
       const img = card.querySelector("img");
       const scrubPage = createLiveScrubber(() => img);
-      sld.disabled = !hasVideo;
-      sld.oninput = () => {
-        const t = Number(sld.value);
-        lbl.textContent = `${t.toFixed(1)}s`;
+
+      function syncIO(newIn, newOut, previewTime, immediate, save) {
+        const s = Math.max(0, Math.min(dur - 0.8, Math.round(newIn * 10) / 10));
+        const e = Math.max(s + 0.8, Math.min(Math.min(dur, s + 8.0), Math.round(newOut * 10) / 10));
+        const dSec = Math.round((e - s) * 10) / 10;
+        const fCnt = Math.max(6, Math.round(dSec * Number($("sel-psv-fps").value || fpsVal)));
+        inSld.value = s.toFixed(1);
+        inNum.value = s.toFixed(1);
+        outSld.value = e.toFixed(1);
+        outNum.value = e.toFixed(1);
+        rangeTxt.textContent = `${s.toFixed(1)}s → ${e.toFixed(1)}s`;
+        metaLbl.textContent = `${dSec.toFixed(1)}s · ${fCnt}f`;
+        pg.start_sec = s;
+        pg.end_sec = e;
+        pg.duration_sec = dSec;
         if (img && hasVideo) {
-          scrubPage(buildPsvFrameUrl(p.id, t), false);
+          scrubPage(buildPsvFrameUrl(p.id, previewTime), immediate);
         }
+        if (save) persistCurrent();
+      }
+
+      // Moving In keeps current duration and previews In frame live
+      inSld.oninput = () => {
+        const curDur = Math.max(0.8, Math.min(8.0, Number(outNum.value) - Number(pg.start_sec || startVal)));
+        const ns = Number(inSld.value);
+        syncIO(ns, ns + curDur, ns, false, false);
       };
-      sld.onchange = async () => {
-        pg.start_sec = Number(sld.value);
-        if (img && hasVideo) {
-          scrubPage(buildPsvFrameUrl(p.id, pg.start_sec), true);
-        }
-        await persistCurrent();
+      inSld.onchange = () => {
+        const curDur = Math.max(0.8, Math.min(8.0, Number(outNum.value) - Number(inSld.value)));
+        const ns = Number(inSld.value);
+        syncIO(ns, ns + curDur, ns, true, true);
+      };
+      inNum.onchange = () => {
+        const curDur = Math.max(0.8, Math.min(8.0, Number(outNum.value) - Number(pg.start_sec || startVal)));
+        const ns = Number(inNum.value);
+        syncIO(ns, ns + curDur, ns, true, true);
+      };
+
+      // Moving Out adjusts clip length (0.8s..8.0s) and previews Out frame live!
+      outSld.oninput = () => {
+        const ns = Number(inNum.value);
+        const ne = Number(outSld.value);
+        syncIO(ns, ne, ne, false, false);
+      };
+      outSld.onchange = () => {
+        const ns = Number(inNum.value);
+        const ne = Number(outSld.value);
+        syncIO(ns, ne, ne, true, true);
+      };
+      outNum.onchange = () => {
+        const ns = Number(inNum.value);
+        const ne = Number(outNum.value);
+        syncIO(ns, ne, ne, true, true);
+      };
+
+      // Live animated loop preview of exact [In -> Out] clip before full build!
+      prevBtn.onclick = () => {
+        if (!img || !hasVideo) return;
+        const s = Number(inNum.value);
+        const dSec = Math.max(0.8, Math.min(8.0, Number(outNum.value) - s));
+        const fpsNow = Number($("sel-psv-fps").value || 6);
+        const resNow = $("sel-psv-res").value || "480x272";
+        prevBtn.textContent = "生成中…";
+        prevBtn.disabled = true;
+        const url = `/api/projects/${encodeURIComponent(p.id)}/clip_preview?start=${s.toFixed(1)}&dur=${dSec.toFixed(1)}&fps=${fpsNow}&res=${encodeURIComponent(resNow)}`;
+        const loader = new Image();
+        loader.onload = () => {
+          img.src = url;
+          prevBtn.textContent = "试播此段";
+          prevBtn.disabled = false;
+        };
+        loader.onerror = () => {
+          prevBtn.textContent = "试播失败";
+          prevBtn.disabled = false;
+        };
+        loader.src = url;
       };
       grid.appendChild(card);
     });

@@ -309,13 +309,23 @@ def build_psv_theme(
     with tempfile.TemporaryDirectory(prefix="hts_psv_clips_") as td:
         for idx, pg in enumerate(pages, 1):
             start_sec = float(pg.get("start_sec", 15.0))
+            if pg.get("end_sec") is not None and float(pg["end_sec"]) > start_sec + 0.4:
+                pg_dur = float(pg["end_sec"]) - start_sec
+                pg_frames = max(6, min(64, int(round(pg_dur * fps))))
+            elif pg.get("duration_sec") is not None and float(pg["duration_sec"]) >= 0.5:
+                pg_dur = float(pg["duration_sec"])
+                pg_frames = max(6, min(64, int(round(pg_dur * fps))))
+            else:
+                pg_frames = n_frames
+                pg_dur = pg_frames / max(1.0, fps)
+
             vtv_name = "bg_loop.vtv" if idx == 1 else f"bg_loop{idx}.vtv"
             vtv_files.append(vtv_name)
             raw_rgba = Path(td) / f"p{idx}.rgba"
             still_png = Path(td) / f"p{idx}_still.png"
 
-            _log(f"PSV Page {idx}/{len(pages)}: extracting {n_frames}f @ {fps:.0f}fps ({w}x{h}) from {start_sec:.1f}s...")
-            written = extract_clip_rgba(vid_path, start_sec, n_frames, fps, w, h, raw_rgba)
+            _log(f"PSV Page {idx}/{len(pages)}: extracting {pg_frames}f @ {fps:.0f}fps ({w}x{h}) [{start_sec:.1f}s -> {start_sec + pg_dur:.1f}s]...")
+            written = extract_clip_rgba(vid_path, start_sec, pg_frames, fps, w, h, raw_rgba)
             if written <= 0:
                 raise RuntimeError(f"Failed to extract video frames at {start_sec}s")
             arr = np.fromfile(raw_rgba, dtype=np.uint8).reshape(written, h, w, 4)[:, :, :, :3]

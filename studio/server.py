@@ -45,6 +45,7 @@ from .importer import import_existing_library
 from .media import (
     download_media_url,
     ensure_media_helper,
+    extract_clip_rgba,
     extract_frame,
     generate_filmstrip_and_autopick,
     probe_video,
@@ -208,6 +209,51 @@ class StudioHandler(BaseHTTPRequestHandler):
                 if len(parts) == 3:
                     self._send_json({"project": proj})
                     return
+                if len(parts) == 4 and parts[3] == "clip_preview":
+                    start_sec = max(0.0, float(qs.get("start", ["15"])[0]))
+                    dur_sec = max(0.8, min(8.0, float(qs.get("dur", ["3.5"])[0])))
+                    fps = max(2.0, min(10.0, float(qs.get("fps", ["6"])[0])))
+                    res_str = qs.get("res", ["480x272"])[0]
+                    vp = Path(proj["source"].get("video_path") or "")
+                    if not vp.is_file():
+                        self._send_json({"error": "No source video for clip preview"}, 404)
+                        return
+                    w, h = (320, 176) if res_str == "320x176" else (360, 204)
+                    n_frames = max(6, min(48, int(round(dur_sec * fps))))
+                    ckey = hashlib.md5(f"{vp}:{start_sec:.2f}:{dur_sec:.2f}:{fps:.1f}:{w}x{h}".encode()).hexdigest()
+                    gif_out = CACHE_DIR / f"clip_{ckey}.gif"
+                    if not gif_out.exists():
+                        import numpy as np
+                        import tempfile
+
+                        with tempfile.TemporaryDirectory(prefix="hts_cprev_") as td:
+                            raw_rgba = Path(td) / "clip.rgba"
+                            written = extract_clip_rgba(vp, start_sec, n_frames, fps, w, h, raw_rgba)
+                            if written <= 0:
+                                self._send_json({"error": "Failed to extract frames"}, 500)
+                                return
+                            arr = np.fromfile(raw_rgba, dtype=np.uint8).reshape(written, h, w, 4)[:, :, :, :3]
+                            frames_rgb = [Image.fromarray(arr[i]) for i in range(written)]
+                            # Match VTV1 256-color global palette
+                            s_idx = np.linspace(0, len(frames_rgb) - 1, min(6, len(frames_rgb)), dtype=int)
+                            mos = Image.new("RGB", (w * len(s_idx), h))
+                            for k, si in enumerate(s_idx):
+                                mos.paste(frames_rgb[int(si)], (k * w, 0))
+                            pal_im = mos.quantize(colors=256, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+                            q_frames = [im.quantize(palette=pal_im, dither=Image.Dither.NONE) for im in frames_rgb]
+                            dur_ms = max(40, int(round(1000.0 / fps)))
+                            q_frames[0].save(
+                                gif_out,
+                                format="GIF",
+                                save_all=True,
+                                append_images=q_frames[1:],
+                                duration=dur_ms,
+                                loop=0,
+                                disposal=2,
+                            )
+                    self._send_file(gif_out, cache_sec=300)
+                    return
+
                 if len(parts) == 4 and parts[3] == "frame":
                     t_sec = float(qs.get("t", ["10"])[0])
                     max_w = int(qs.get("w", ["480"])[0])
