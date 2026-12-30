@@ -482,6 +482,24 @@
     $("sld-3ds-bot").value = tBotVal.toFixed(1);
     $("num-3ds-top").value = tTopVal.toFixed(1);
     $("num-3ds-bot").value = tBotVal.toFixed(1);
+
+    // SlowScroll 3-panel panoramic controls
+    const panStyle = c3.top_pan_style || "triptych";
+    if ($("sel-3ds-pan-style")) {
+      $("sel-3ds-pan-style").value = panStyle;
+      $("sel-3ds-pan-style").disabled = !hasVideo;
+    }
+    const rawPanTimes = Array.isArray(c3.top_pan_times) && c3.top_pan_times.length >= 3
+      ? c3.top_pan_times
+      : [tTopVal, Math.min(dur, tTopVal + 22), Math.min(dur, tTopVal + 44)];
+    for (let i = 0; i < 3; i++) {
+      const sld = $(`sld-3ds-pan-${i}`);
+      const num = $(`num-3ds-pan-${i}`);
+      const tv = Math.min(dur, Math.max(0, Number(rawPanTimes[i] ?? tTopVal)));
+      if (sld) { sld.disabled = !hasVideo; sld.max = dur; sld.value = tv.toFixed(1); }
+      if (num) { num.disabled = !hasVideo; num.max = dur; num.value = tv.toFixed(1); }
+    }
+    sync3dsModeControls();
     $("chk-3ds-top-sub").checked = !!c3.top_crop_subtitle;
     $("chk-3ds-bot-sub").checked = !!c3.bottom_crop_subtitle;
     $("chk-3ds-bgm").checked = c3.bgm_enabled !== false;
@@ -750,12 +768,37 @@
     return `/api/projects/${encodeURIComponent(pid)}/frame?${params.toString()}`;
   }
 
+  function build3dsSlowscrollUrl(projectId) {
+    const style = $("sel-3ds-pan-style")?.value || "triptych";
+    const t0 = style === "mirror" ? Number($("sld-3ds-top")?.value || 15) : Number($("sld-3ds-pan-0")?.value || 15);
+    const t1 = Number($("sld-3ds-pan-1")?.value || 37);
+    const t2 = Number($("sld-3ds-pan-2")?.value || 59);
+    const cropSub = $("chk-3ds-top-sub")?.checked ? "1" : "0";
+    const useSim = $("chk-3ds-rgb565")?.checked !== false ? "1" : "0";
+    const pal = state.current?.theme_3ds?.palette || {};
+    const dark = encodeURIComponent(pal.dark || "#0c0a1c");
+    return `/api/projects/${encodeURIComponent(projectId)}/slowscroll_preview?t0=${t0.toFixed(1)}&t1=${t1.toFixed(1)}&t2=${t2.toFixed(1)}&style=${encodeURIComponent(style)}&crop_sub=${cropSub}&sim=${useSim}&dark=${dark}`;
+  }
+
+  function sync3dsModeControls() {
+    const mode = $("sel-3ds-mode")?.value || "slowscroll";
+    const panStyle = $("sel-3ds-pan-style")?.value || "triptych";
+    const isSlow = mode === "slowscroll";
+    const isHinge = mode === "portrait_hinge";
+    if ($("row-3ds-hinge")) $("row-3ds-hinge").style.display = isHinge ? "flex" : "none";
+    if ($("box-3ds-slowscroll")) $("box-3ds-slowscroll").style.display = isSlow ? "block" : "none";
+    if ($("pan-triptych-sliders")) $("pan-triptych-sliders").style.display = isSlow && panStyle === "triptych" ? "block" : "none";
+    if ($("row-3ds-top-single")) $("row-3ds-top-single").style.display = isSlow && panStyle === "triptych" ? "none" : "flex";
+  }
+
   function update3dsPreviewImages() {
     const p = state.current;
     if (!p) return;
     apply3dsFilterClasses();
+    sync3dsModeControls();
     const hasVideo = !!p.source?.video_path;
     const hasBuilt = !!p.build?.preview_3ds_path;
+    const mode = $("sel-3ds-mode")?.value || "slowscroll";
     const useTopLive = hasVideo && (state.view3dsMode === "live" || state.live3dsTop || !hasBuilt);
     const useBotLive = hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt);
 
@@ -771,15 +814,26 @@
     $("mask-3ds-top-sub").style.display = useTopLive && !useSim && $("chk-3ds-top-sub").checked ? "flex" : "none";
     $("mask-3ds-bot-sub").style.display = useBotLive && !useSim && $("chk-3ds-bot-sub").checked ? "flex" : "none";
 
+    let topSrcForStrip = "";
     if (useTopLive) {
       const vt = $("vid-3ds-top");
       if (vt) vt.classList.remove("active");
-      scrub3dsTop(build3dsFrameUrl(p.id, $("sld-3ds-top").value || 15, "top"), true);
+      if (mode === "slowscroll") {
+        topSrcForStrip = build3dsSlowscrollUrl(p.id);
+        scrub3dsTop(topSrcForStrip, true);
+      } else {
+        topSrcForStrip = build3dsFrameUrl(p.id, $("sld-3ds-top").value || 15, "top");
+        scrub3dsTop(topSrcForStrip, true);
+      }
     } else if (hasBuilt) {
       const vt = $("vid-3ds-top");
       if (vt) vt.classList.remove("active");
-      // Load full panoramic 1008x240 top.png so D-Pad left/right genuinely SlowScrolls!
-      $("img-3ds-top").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top_pan`;
+      // Load full panoramic 1008x240 top.png so D-Pad / drag genuinely SlowScrolls!
+      topSrcForStrip = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top_pan`;
+      $("img-3ds-top").src = topSrcForStrip;
+    }
+    if (topSrcForStrip && $("img-3ds-pan-strip")) {
+      $("img-3ds-pan-strip").src = topSrcForStrip;
     }
     if (window.apply3dsTopPan) window.apply3dsTopPan();
     if (window.render3dsInteractiveGrid) window.render3dsInteractiveGrid();
@@ -1033,7 +1087,15 @@
     p.theme_3ds.zip_name = $("inp-3ds-zipname").value.trim() || `${p.id}.zip`;
     p.theme_3ds.mode = $("sel-3ds-mode").value;
     p.theme_3ds.hinge_gap_px = Number($("sld-3ds-hinge").value || 56);
-    p.theme_3ds.top_time_sec = Number($("sld-3ds-top").value || 15);
+    p.theme_3ds.top_pan_style = $("sel-3ds-pan-style")?.value || "triptych";
+    p.theme_3ds.top_pan_times = [
+      Number($("sld-3ds-pan-0")?.value || $("sld-3ds-top").value || 15),
+      Number($("sld-3ds-pan-1")?.value || 37),
+      Number($("sld-3ds-pan-2")?.value || 59),
+    ];
+    p.theme_3ds.top_time_sec = p.theme_3ds.mode === "slowscroll" && p.theme_3ds.top_pan_style === "triptych"
+      ? p.theme_3ds.top_pan_times[0]
+      : Number($("sld-3ds-top").value || 15);
     p.theme_3ds.bottom_time_sec = Number($("sld-3ds-bot").value || 45);
     p.theme_3ds.top_crop_subtitle = $("chk-3ds-top-sub").checked;
     p.theme_3ds.bottom_crop_subtitle = $("chk-3ds-bot-sub").checked;
@@ -1515,7 +1577,67 @@
       update3dsPreviewImages();
     };
     $("sld-3ds-hinge").onchange = () => persistCurrent();
-    $("sel-3ds-mode").onchange = () => persistCurrent();
+    $("sel-3ds-mode").onchange = () => {
+      sync3dsModeControls();
+      update3dsPreviewImages();
+      persistCurrent();
+    };
+    if ($("sel-3ds-pan-style")) {
+      $("sel-3ds-pan-style").onchange = () => {
+        if (state.current?.source?.video_path) state.live3dsTop = true;
+        sync3dsModeControls();
+        update3dsPreviewImages();
+        persistCurrent();
+      };
+    }
+
+    function apply3dsPanSlot(idx, val, immediate, save) {
+      const t = Math.max(0, Number(val || 0));
+      const sld = $(`sld-3ds-pan-${idx}`);
+      const num = $(`num-3ds-pan-${idx}`);
+      if (sld) sld.value = t.toFixed(1);
+      if (num) num.value = t.toFixed(1);
+      if (idx === 0) {
+        $("sld-3ds-top").value = t.toFixed(1);
+        $("num-3ds-top").value = t.toFixed(1);
+      }
+      if (!state.current?.source?.video_path) return;
+      state.live3dsTop = true;
+      // Pan viewport right onto the segment being edited (Left 0%, Mid 50%, Right 100%)
+      state.hwScrollPct = idx === 0 ? 0 : idx === 1 ? 50 : 100;
+      if (window.apply3dsTopPan) window.apply3dsTopPan();
+
+      const vid = $("vid-3ds-top");
+      if (!immediate && vid && vid.readyState >= 1) {
+        vid.classList.add("active");
+        try {
+          if (typeof vid.fastSeek === "function") vid.fastSeek(t);
+          else vid.currentTime = t;
+        } catch (_) {
+          vid.currentTime = t;
+        }
+      } else {
+        const url = build3dsSlowscrollUrl(state.current.id);
+        const loader = new Image();
+        loader.onload = () => {
+          if ($("img-3ds-top")) $("img-3ds-top").src = url;
+          if ($("img-3ds-pan-strip")) $("img-3ds-pan-strip").src = url;
+          if (vid) vid.classList.remove("active");
+          if (window.apply3dsTopPan) window.apply3dsTopPan();
+        };
+        loader.src = url;
+      }
+      if (save) persistCurrent();
+    }
+    for (let pi = 0; pi < 3; pi++) {
+      const sld = $(`sld-3ds-pan-${pi}`);
+      const num = $(`num-3ds-pan-${pi}`);
+      if (sld) {
+        sld.oninput = () => apply3dsPanSlot(pi, sld.value, false, false);
+        sld.onchange = () => apply3dsPanSlot(pi, sld.value, true, true);
+      }
+      if (num) num.onchange = () => apply3dsPanSlot(pi, num.value, true, true);
+    }
     $("chk-3ds-enabled").onchange = () => persistCurrent();
     $("chk-3ds-bgm").onchange = () => persistCurrent();
     $("chk-3ds-reuse-bgm").onchange = () => persistCurrent();
@@ -1544,12 +1666,14 @@
           vid.currentTime = t;
         }
       } else {
-        // On release / typed input: lock in exact backend RGB565 + bottom-veil PNG
-        const url = build3dsFrameUrl(state.current.id, t, which);
+        // On release / typed input: lock in exact backend RGB565 / SlowScroll panorama PNG
+        const isMirrorSlow = which === "top" && ($("sel-3ds-mode")?.value === "slowscroll");
+        const url = isMirrorSlow ? build3dsSlowscrollUrl(state.current.id) : build3dsFrameUrl(state.current.id, t, which);
         const loader = new Image();
         loader.onload = () => {
           const img = which === "top" ? $("img-3ds-top") : $("img-3ds-bot");
           if (img) img.src = url;
+          if (isMirrorSlow && $("img-3ds-pan-strip")) $("img-3ds-pan-strip").src = url;
           if (vid) vid.classList.remove("active");
         };
         loader.src = url;
@@ -1640,10 +1764,87 @@
 
     window.apply3dsTopPan = function apply3dsTopPan() {
       const img = $("img-3ds-top");
-      if (!img) return;
       const pct = Math.max(0, Math.min(100, state.hwScrollPct));
-      img.style.objectPosition = `${pct}% 50%`;
+      if (img) img.style.objectPosition = `${pct}% 50%`;
+      const vpBox = $("pan-viewport-box");
+      if (vpBox) {
+        // 400 / 1008 = 39.683% width -> left travels 0% .. 60.317%
+        vpBox.style.left = `${(pct * 0.60317).toFixed(2)}%`;
+      }
     };
+
+    // Direct drag & horizontal trackpad/wheel scrubbing on 3DS top screen + panoramic minimap!
+    const topScreenEl = document.querySelector(".n3ds-screen-top");
+    if (topScreenEl) {
+      let draggingTop = false;
+      let startX = 0;
+      let startPct = 0;
+      topScreenEl.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        stopAutoScroll();
+        draggingTop = true;
+        startX = e.clientX;
+        startPct = state.hwScrollPct;
+        topScreenEl.classList.add("dragging");
+        topScreenEl.setPointerCapture(e.pointerId);
+      });
+      topScreenEl.addEventListener("pointermove", (e) => {
+        if (!draggingTop) return;
+        const dx = e.clientX - startX;
+        // Dragging finger left moves panorama right (natural touch/trackpad direction)
+        const w = Math.max(120, topScreenEl.getBoundingClientRect().width);
+        state.hwScrollPct = Math.max(0, Math.min(100, startPct - (dx / w) * 100));
+        window.apply3dsTopPan();
+      });
+      const endTopDrag = () => {
+        if (!draggingTop) return;
+        draggingTop = false;
+        topScreenEl.classList.remove("dragging");
+      };
+      topScreenEl.addEventListener("pointerup", endTopDrag);
+      topScreenEl.addEventListener("pointercancel", endTopDrag);
+      topScreenEl.addEventListener("wheel", (e) => {
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : (e.shiftKey ? e.deltaY : 0);
+        if (!delta) return;
+        e.preventDefault();
+        stopAutoScroll();
+        state.hwScrollPct = Math.max(0, Math.min(100, state.hwScrollPct + delta * 0.25));
+        window.apply3dsTopPan();
+      }, { passive: false });
+    }
+
+    const panStripWrap = $("pan-strip-wrap");
+    if (panStripWrap) {
+      let draggingStrip = false;
+      const updateFromStripEvent = (e) => {
+        const rect = panStripWrap.getBoundingClientRect();
+        // Center the 400px box on pointer x
+        const vpFrac = 400 / 1008;
+        const normX = (e.clientX - rect.left) / Math.max(1, rect.width);
+        const pct = ((normX - vpFrac / 2) / (1 - vpFrac)) * 100;
+        state.hwScrollPct = Math.max(0, Math.min(100, pct));
+        window.apply3dsTopPan();
+      };
+      panStripWrap.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        stopAutoScroll();
+        draggingStrip = true;
+        panStripWrap.classList.add("dragging");
+        panStripWrap.setPointerCapture(e.pointerId);
+        updateFromStripEvent(e);
+      });
+      panStripWrap.addEventListener("pointermove", (e) => {
+        if (!draggingStrip) return;
+        updateFromStripEvent(e);
+      });
+      const endStripDrag = () => {
+        if (!draggingStrip) return;
+        draggingStrip = false;
+        panStripWrap.classList.remove("dragging");
+      };
+      panStripWrap.addEventListener("pointerup", endStripDrag);
+      panStripWrap.addEventListener("pointercancel", endStripDrag);
+    }
 
     function updateTopBannerOcclusion() {
       const banner = $("hud-3ds-banner");

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.14" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.15" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -331,12 +331,45 @@
                       <option value="portrait_hinge">Portrait Hinge 竖屏跨转轴连续构图</option>
                     </select>
                   </div>
-                  <div class="form-row">
+                  <div class="form-row" id="row-3ds-hinge">
                     <label>转轴留白 (px)：</label>
                     <input type="range" class="aqua-slider flex-1" id="sld-3ds-hinge" min="32" max="96" step="4" value="56" />
                     <span style="width:44px; font-family:var(--aqua-mono); font-size:11.5px;" id="lbl-3ds-hinge">56px</span>
                   </div>
-                  <div class="form-row">
+                  <div class="pan-editor-box" id="box-3ds-slowscroll">
+                    <div class="pan-editor-head">
+                      <span>SlowScroll 全景横滚（1008×240）· 可直接拖屏或拖视口框</span>
+                      <select class="aqua-select" id="sel-3ds-pan-style" style="height:20px; font-size:11px; padding:0 18px 0 6px;">
+                        <option value="triptych">三联羽化拼接（左/中/右）</option>
+                        <option value="mirror">单帧镜像延展</option>
+                      </select>
+                    </div>
+                    <div class="pan-strip-wrap" id="pan-strip-wrap" title="左右拖动或点击预览 400px 实机窗口在 1008px 全景中的位置">
+                      <img id="img-3ds-pan-strip" alt="1008x240 Panorama" />
+                      <div class="pan-viewport-box" id="pan-viewport-box"><span>400px 视口</span></div>
+                    </div>
+                    <div id="pan-triptych-sliders">
+                      <div class="form-row pan-row">
+                        <label>左屏 (0%)：</label>
+                        <input type="range" class="aqua-slider flex-1" id="sld-3ds-pan-0" min="0" max="240" step="0.1" value="15" />
+                        <input type="number" class="psv-num-box" id="num-3ds-pan-0" min="0" max="240" step="0.1" value="15.0" />
+                        <span style="font-size:11px; color:#555;">s</span>
+                      </div>
+                      <div class="form-row pan-row">
+                        <label>中屏 (50%)：</label>
+                        <input type="range" class="aqua-slider flex-1" id="sld-3ds-pan-1" min="0" max="240" step="0.1" value="37" />
+                        <input type="number" class="psv-num-box" id="num-3ds-pan-1" min="0" max="240" step="0.1" value="37.0" />
+                        <span style="font-size:11px; color:#555;">s</span>
+                      </div>
+                      <div class="form-row pan-row">
+                        <label>右屏 (100%)：</label>
+                        <input type="range" class="aqua-slider flex-1" id="sld-3ds-pan-2" min="0" max="240" step="0.1" value="59" />
+                        <input type="number" class="psv-num-box" id="num-3ds-pan-2" min="0" max="240" step="0.1" value="59.0" />
+                        <span style="font-size:11px; color:#555;">s</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="form-row" id="row-3ds-top-single">
                     <label>上屏时间点：</label>
                     <input type="range" class="aqua-slider flex-1" id="sld-3ds-top" min="0" max="240" step="0.1" value="15" />
                     <input type="number" class="psv-num-box" id="num-3ds-top" min="0" max="240" step="0.1" value="15.0" />
@@ -561,6 +594,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.16"></script>
+  <script src="/app.js?v=1.0.17"></script>
 </body>
 </html>

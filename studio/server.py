@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from PIL import Image, ImageOps
 
 from . import __version__
-from .builder_3ds import _crop_subtitle_band, _hex_to_rgb, _veil_bottom, build_3ds_theme
+from .builder_3ds import _crop_subtitle_band, _hex_to_rgb, _veil_bottom, build_3ds_theme, compose_slowscroll_panorama
 from .builder_psv import build_psv_theme
 from .config import (
     CACHE_DIR,
@@ -305,6 +305,48 @@ class StudioHandler(BaseHTTPRequestHandler):
                                 disposal=2,
                             )
                     self._send_file(gif_out, cache_sec=300)
+                    return
+
+                if len(parts) == 4 and parts[3] == "slowscroll_preview":
+                    t0 = max(0.0, float(qs.get("t0", ["15"])[0]))
+                    t1 = max(0.0, float(qs.get("t1", ["37"])[0]))
+                    t2 = max(0.0, float(qs.get("t2", ["59"])[0]))
+                    style = (qs.get("style", ["triptych"])[0] or "triptych").lower()
+                    crop_sub = qs.get("crop_sub", ["0"])[0] in ("1", "true", "yes")
+                    sim = qs.get("sim", ["1"])[0] in ("1", "true", "yes")
+                    dark_hex = qs.get("dark", [proj.get("theme_3ds", {}).get("palette", {}).get("dark", "#0c0a1c")])[0]
+                    vp = Path(proj["source"].get("video_path") or "")
+                    if not vp.is_file():
+                        self._send_json({"error": "No source video for slowscroll preview"}, 404)
+                        return
+                    pkey = hashlib.md5(
+                        f"{vp}:{t0:.2f}:{t1:.2f}:{t2:.2f}:{style}:{crop_sub}:{sim}:{dark_hex}".encode()
+                    ).hexdigest()
+                    pan_png = CACHE_DIR / f"pan_{pkey}.png"
+                    if not pan_png.exists():
+                        import numpy as np
+
+                        times = [t0] if style == "mirror" else [t0, t1, t2]
+                        ims: List[Image.Image] = []
+                        for ts in times:
+                            rk = hashlib.md5(f"{vp}:{ts:.2f}:960x540".encode()).hexdigest()
+                            rp = CACHE_DIR / f"frame_{rk}.png"
+                            if not rp.exists():
+                                extract_frame(vp, ts, rp, 960, 540)
+                            with Image.open(rp) as f_im:
+                                im = f_im.convert("RGB")
+                            if crop_sub:
+                                im = _crop_subtitle_band(im)
+                            ims.append(im)
+                        pan = compose_slowscroll_panorama(ims, style=style, feather_px=48, dark_rgb=_hex_to_rgb(dark_hex))
+                        if sim:
+                            arr = np.asarray(pan, dtype=np.uint8).copy()
+                            arr[:, :, 0] = (arr[:, :, 0] & 0xF8) | (arr[:, :, 0] >> 5)
+                            arr[:, :, 1] = (arr[:, :, 1] & 0xFC) | (arr[:, :, 1] >> 6)
+                            arr[:, :, 2] = (arr[:, :, 2] & 0xF8) | (arr[:, :, 2] >> 5)
+                            pan = Image.fromarray(arr)
+                        pan.save(pan_png, "PNG")
+                    self._send_file(pan_png, cache_sec=300)
                     return
 
                 if len(parts) == 4 and parts[3] == "frame":

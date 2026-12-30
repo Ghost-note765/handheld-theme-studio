@@ -888,6 +888,14 @@ html, body {
   border-radius: 3px;
   overflow: hidden;
   position: relative;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.n3ds-screen-top.dragging {
+  cursor: grabbing;
+}
+.n3ds-screen-top.dragging img {
+  transition: none;
 }
 .n3ds-screen-top img, .n3ds-screen-bot img,
 .n3ds-screen-top video, .n3ds-screen-bot video {
@@ -1607,6 +1615,80 @@ html, body {
   padding: 0;
   background: transparent;
   cursor: pointer;
+}
+
+/* --- Interactive 1008x240 SlowScroll Panoramic Strip Minimap --- */
+.pan-editor-box {
+  margin: 6px 0 8px;
+  padding: 8px 10px 6px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f8fbff 0%, #edf4fc 100%);
+  border: 1px solid #b8c9e0;
+}
+.pan-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #243b5a;
+  margin-bottom: 6px;
+}
+.pan-strip-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1008 / 240;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #101522;
+  border: 1.5px solid #6e85a6;
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.45);
+  cursor: ew-resize;
+  user-select: none;
+  margin-bottom: 7px;
+}
+.pan-strip-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.pan-viewport-box {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0%;
+  width: 39.683%; /* exact 400 / 1008 real 3DS viewport ratio */
+  border: 2px solid #4ef8e2;
+  background: rgba(78, 248, 226, 0.14);
+  box-shadow: 0 0 0 9999px rgba(8, 12, 22, 0.44), inset 0 0 8px rgba(78, 248, 226, 0.35);
+  pointer-events: none;
+  transition: left 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2px;
+}
+.pan-strip-wrap.dragging .pan-viewport-box {
+  transition: none;
+}
+.pan-viewport-box span {
+  font-size: 8.5px;
+  font-weight: 800;
+  color: #e9fffc;
+  background: rgba(12, 20, 34, 0.72);
+  padding: 0 5px;
+  border-radius: 999px;
+  line-height: 1.35;
+}
+.pan-row {
+  margin-bottom: 4px;
+}
+.pan-row label {
+  width: 82px;
+  font-size: 11px;
 }
 
 /* --- Hardware Screen Simulation Filters & Real Console HUD Overlays --- */

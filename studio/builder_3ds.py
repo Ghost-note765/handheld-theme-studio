@@ -10,7 +10,7 @@ import tempfile
 import time
 import zipfile
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageOps
@@ -107,6 +107,58 @@ def _make_ambient_wings(
         dr.line([(cx - 1, 0), (cx - 1, 239)], fill=accent_rgb)
         dr.line([(min(target_w - 1, cx + cw), 0), (min(target_w - 1, cx + cw), 239)], fill=accent_rgb)
     return canvas
+
+
+def compose_slowscroll_panorama(
+    frames_rgb: List[Image.Image],
+    style: str = "triptych",
+    feather_px: int = 48,
+    dark_rgb: Tuple[int, int, int] = (12, 10, 28),
+) -> Image.Image:
+    """Compose a seamless 1008x240 3DS SlowScroll top panorama from 1 or 3 scenes."""
+    pan_w, pan_h = 1008, 240
+    if not frames_rgb:
+        return Image.new("RGB", (pan_w, pan_h), dark_rgb)
+    first = frames_rgb[0].convert("RGB")
+    if first.width / max(1, first.height) >= 3.0 and len(frames_rgb) == 1:
+        return ImageOps.fit(first, (pan_w, pan_h), method=Image.Resampling.LANCZOS)
+
+    if style == "triptych" and len(frames_rgb) >= 3:
+        fpx = max(8, min(96, int(feather_px)))
+        seg_w = pan_w // 3  # 336
+        p0 = ImageOps.fit(frames_rgb[0].convert("RGB"), (seg_w + fpx, pan_h), method=Image.Resampling.LANCZOS)
+        p1 = ImageOps.fit(frames_rgb[1].convert("RGB"), (seg_w + fpx * 2, pan_h), method=Image.Resampling.LANCZOS)
+        p2 = ImageOps.fit(frames_rgb[2].convert("RGB"), (seg_w + fpx, pan_h), method=Image.Resampling.LANCZOS)
+
+        canvas = Image.new("RGB", (pan_w, pan_h), dark_rgb)
+        canvas.paste(p0, (0, 0))
+
+        grad = [int(round(255 * i / max(1, fpx - 1))) for i in range(fpx)]
+        mask1 = Image.new("L", p1.size, 255)
+        m1_px = mask1.load()
+        for x in range(fpx):
+            v = grad[x]
+            for y in range(pan_h):
+                m1_px[x, y] = v
+        canvas.paste(p1, (seg_w - fpx // 2, 0), mask1)
+
+        mask2 = Image.new("L", p2.size, 255)
+        m2_px = mask2.load()
+        for x in range(fpx):
+            v = grad[x]
+            for y in range(pan_h):
+                m2_px[x, y] = v
+        canvas.paste(p2, (seg_w * 2 - fpx // 2, 0), mask2)
+        return canvas
+
+    # Single-frame smooth mirrored ambient extension
+    tile = ImageOps.fit(first, (428, pan_h), method=Image.Resampling.LANCZOS)
+    tile_flip = ImageOps.mirror(tile)
+    pan = Image.new("RGB", (pan_w, pan_h), dark_rgb)
+    pan.paste(tile, (0, 0))
+    pan.paste(tile_flip, (428, 0))
+    pan.paste(tile.crop((0, 0, pan_w - 856, pan_h)), (856, 0))
+    return pan
 
 
 def _make_icon(img: Image.Image, border_rgb: Tuple[int, int, int], size: int) -> Image.Image:
@@ -394,19 +446,25 @@ def build_3ds_theme(
         top_frame_type = "single"
         bot_frame_type = "single"
     else:
-        # slowscroll panoramic top (1008x240 padded to 1024x256) + single/pagescroll bottom
-        top_412 = ImageOps.fit(top_im_raw, (412, 240), method=Image.Resampling.LANCZOS)
-        # Create smooth panoramic 1008x240 canvas (mirrored ambient extension if 16:9)
-        pan_w = 1008
-        if top_im_raw.width / max(1, top_im_raw.height) >= 3.0:
-            pan = ImageOps.fit(top_im_raw, (pan_w, 240), method=Image.Resampling.LANCZOS)
-        else:
-            tile = ImageOps.fit(top_im_raw, (428, 240), method=Image.Resampling.LANCZOS)
-            tile_flip = ImageOps.mirror(tile)
-            pan = Image.new("RGB", (pan_w, 240), dark_rgb)
-            pan.paste(tile, (0, 0))
-            pan.paste(tile_flip, (428, 0))
-            pan.paste(tile.crop((0, 0, pan_w - 856, 240)), (856, 0))
+        # slowscroll panoramic top (1008x240 padded to 1024x256) + single bottom
+        pan_style = (cfg.get("top_pan_style") or "triptych").lower()
+        pan_times = cfg.get("top_pan_times")
+        pan_frames: List[Image.Image] = [top_im_raw]
+        if pan_style == "triptych" and vid_path.is_file() and not (cfg.get("top_image_override") or "").strip():
+            if not isinstance(pan_times, list) or len(pan_times) < 3:
+                t0 = float(cfg.get("top_time_sec", 15.0))
+                dur = float(src.get("duration_sec") or 180.0)
+                pan_times = [t0, min(max(0.0, dur - 1.0), t0 + 22.0), min(max(0.0, dur - 1.0), t0 + 44.0)]
+            pan_frames = []
+            for pi, pt in enumerate(pan_times[:3]):
+                fp_i = bdir / f"raw_top_pan_{pi}.png"
+                _log(f"Extracting SlowScroll Top panel {pi + 1}/3 @ {float(pt):.1f}s...")
+                extract_frame(vid_path, float(pt), fp_i, 960, 540)
+                im_i = Image.open(fp_i).convert("RGB")
+                if cfg.get("top_crop_subtitle"):
+                    im_i = _crop_subtitle_band(im_i)
+                pan_frames.append(im_i)
+        pan = compose_slowscroll_panorama(pan_frames, style=pan_style, feather_px=48, dark_rgb=dark_rgb)
         bot_320 = _veil_bottom(ImageOps.fit(bot_im_raw, (320, 240), method=Image.Resampling.LANCZOS), dark_rgb, accent_rgb)
         top_tex = _pad_pow2(pan, 1024, 256)
         bot_tex = _pad_pow2(bot_320, 512, 256)

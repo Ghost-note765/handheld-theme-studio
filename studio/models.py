@@ -112,6 +112,8 @@ def new_project_dict(
             "mode": "slowscroll",  # single | slowscroll | portrait_hinge
             "hinge_gap_px": 56,
             "top_time_sec": 15.0,
+            "top_pan_style": "triptych",  # triptych | mirror
+            "top_pan_times": [15.0, 37.0, 59.0],
             "bottom_time_sec": 45.0,
             "top_image_override": "",
             "bottom_image_override": "",
