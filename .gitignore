@@ -1,0 +1,21 @@
+# Local runtime workspace (projects, personal consoles.json, app.db backups, frame cache, logs)
+workspace/
+
+# Local compiled/downloaded binaries (macOS & Windows)
+bin/
+
+# Generated macOS .app bundle (run: python3 build_app_bundle.py)
+Handheld Theme Studio.app/
+
+# User-supplied optional custom Vita base icon packs
+assets/psv_base_icons/
+
+# Python & OS clutter
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.DS_Store
+Thumbs.db
+*.log

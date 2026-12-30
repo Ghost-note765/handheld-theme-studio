@@ -1,0 +1,515 @@
+"""3DS Theme Builder — Dual-screen compositing, strict stereo 16kHz BCSTM encoding,
+kame-tools packaging, and mandatory non-bypassable safety validation.
+"""
+from __future__ import annotations
+
+import shutil
+import subprocess
+import tempfile
+import time
+import zipfile
+from pathlib import Path
+from typing import Any, Callable, Dict, Optional, Tuple
+
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
+
+from .config import (
+    BCSTM_DEFAULT_SAMPLE_RATE,
+    BCSTM_HARD_MAX_BYTES,
+    BCSTM_MAX_SAFE_DURATION_SEC,
+    resolve_tools,
+    subproc_kwargs,
+)
+from .media import extract_frame, prepare_stereo_wav
+from .models import DEFAULT_PALETTE, project_dir, save_project
+from .validator import validate_3ds_bcstm, validate_3ds_zip
+
+
+def _hex_to_rgb(h: str, fallback: Tuple[int, int, int] = (20, 20, 30)) -> Tuple[int, int, int]:
+    s = (h or "").strip().lstrip("#")
+    if s.startswith("0x"):
+        s = s[2:]
+    if len(s) >= 6:
+        try:
+            return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+        except ValueError:
+            pass
+    return fallback
+
+
+def _hex_to_kame(h: str, fallback: str = "0x0c0a1c") -> str:
+    s = (h or "").strip()
+    if s.startswith("#") and len(s) >= 7:
+        return "0x" + s[1:7].lower()
+    if s.startswith("0x") and len(s) >= 8:
+        return s[:8].lower()
+    return fallback
+
+
+def _pad_pow2(img: Image.Image, target_w: int, target_h: int) -> Image.Image:
+    arr = np.asarray(img.convert("RGB"), dtype=np.uint8)
+    h, w, _ = arr.shape
+    padded = np.zeros((target_h, target_w, 3), dtype=np.uint8)
+    ch, cw = min(h, target_h), min(w, target_w)
+    padded[:ch, :cw] = arr[:ch, :cw]
+    if cw < target_w:
+        padded[:ch, cw:] = arr[:ch, cw - 1 : cw, :]
+    if ch < target_h:
+        padded[ch:, :] = padded[ch - 1 : ch, :]
+    return Image.fromarray(padded)
+
+
+def _crop_subtitle_band(img: Image.Image) -> Image.Image:
+    w, h = img.size
+    return img.crop((0, 0, w, int(round(h * 0.84))))
+
+
+def _veil_bottom(img_320x240: Image.Image, dark_rgb: Tuple[int, int, int], accent_rgb: Tuple[int, int, int], alpha: float = 0.22) -> Image.Image:
+    arr = np.asarray(img_320x240.convert("RGB"), dtype=np.float32)
+    dk = np.array(dark_rgb, dtype=np.float32)[None, None, :]
+    out = arr * (1.0 - alpha) + dk * alpha
+    yy = np.linspace(0.0, 1.0, 240, dtype=np.float32)[:, None, None]
+    vig = np.zeros_like(yy)
+    vig = np.where(yy < 0.09, (0.09 - yy) / 0.09 * 0.32, vig)
+    vig = np.where(yy > 0.86, (yy - 0.86) / 0.14 * 0.45, vig)
+    out = out * (1.0 - vig) + dk * vig
+    ac = np.array(accent_rgb, dtype=np.float32)
+    out[22:23, :, :] = out[22:23, :, :] * 0.55 + ac * 0.45
+    out[216:217, :, :] = out[216:217, :, :] * 0.55 + ac * 0.45
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def _make_ambient_wings(
+    src_img: Image.Image,
+    core_img: Image.Image,
+    target_w: int,
+    accent_rgb: Tuple[int, int, int],
+    dark_rgb: Tuple[int, int, int],
+) -> Image.Image:
+    cw, _ = core_img.size
+    sw, sh = src_img.size
+    scale = max(target_w / sw, 240 / sh)
+    bg = src_img.resize((max(target_w, int(round(sw * scale))), max(240, int(round(sh * scale)))), Image.Resampling.LANCZOS)
+    bx0 = max(0, (bg.width - target_w) // 2)
+    by0 = max(0, min(bg.height - 240, int(bg.height * 0.15)))
+    bg = bg.crop((bx0, by0, bx0 + target_w, by0 + 240)).filter(ImageFilter.GaussianBlur(radius=9))
+    bg_arr = np.asarray(bg, dtype=np.float32)
+    dk = np.array(dark_rgb, dtype=np.float32)[None, None, :]
+    bg_arr = bg_arr * 0.42 + dk * 0.58
+    canvas = Image.fromarray(np.clip(bg_arr, 0, 255).astype(np.uint8))
+    cx = max(0, (400 - cw) // 2)
+    canvas.paste(core_img, (cx, 0))
+    if cx > 0:
+        dr = ImageDraw.Draw(canvas)
+        dr.line([(cx - 1, 0), (cx - 1, 239)], fill=accent_rgb)
+        dr.line([(min(target_w - 1, cx + cw), 0), (min(target_w - 1, cx + cw), 239)], fill=accent_rgb)
+    return canvas
+
+
+def _make_icon(img: Image.Image, border_rgb: Tuple[int, int, int], size: int) -> Image.Image:
+    ic = ImageOps.fit(img.convert("RGB"), (size, size), method=Image.Resampling.LANCZOS, centering=(0.5, 0.35))
+    dr = ImageDraw.Draw(ic)
+    bw = 2 if size >= 48 else 1
+    for k in range(bw):
+        dr.rectangle([k, k, size - 1 - k, size - 1 - k], outline=border_rgb)
+    return ic
+
+
+def _make_anemone_preview(top_400: Image.Image, bot_320: Image.Image, accent_rgb: Tuple[int, int, int], dark_rgb: Tuple[int, int, int]) -> Image.Image:
+    prev = Image.new("RGB", (400, 480), dark_rgb)
+    prev.paste(top_400, (0, 0))
+    prev.paste(bot_320, (40, 240))
+    dr = ImageDraw.Draw(prev)
+    dr.line([(0, 239), (399, 239)], fill=accent_rgb)
+    dr.rectangle([39, 240, 360, 479], outline=accent_rgb)
+    return prev
+
+
+def _make_hinge_mockup(top_400: Image.Image, bot_320: Image.Image, accent_rgb: Tuple[int, int, int], hinge_px: int = 56) -> Image.Image:
+    mock = Image.new("RGB", (400, 240 + hinge_px + 240), (24, 24, 28))
+    mock.paste(top_400, (0, 0))
+    dr = ImageDraw.Draw(mock)
+    dr.rectangle([0, 240, 399, 240 + hinge_px - 1], fill=(32, 34, 42))
+    dr.line([(0, 240 + hinge_px // 2), (399, 240 + hinge_px // 2)], fill=(66, 70, 82), width=2)
+    mock.paste(bot_320, (40, 240 + hinge_px))
+    dr.rectangle([0, 0, 399, 239], outline=accent_rgb)
+    dr.rectangle([39, 240 + hinge_px, 360, 240 + hinge_px + 239], outline=accent_rgb)
+    return mock
+
+
+def _write_theme_rc(
+    rc_path: Path,
+    short_title: str,
+    long_title: str,
+    publisher: str,
+    top_frame: str,
+    bottom_frame: str,
+    pal: Dict[str, str],
+    include_bgm: bool,
+) -> None:
+    p = {**DEFAULT_PALETTE, **(pal or {})}
+    dark = _hex_to_kame(p["dark"])
+    mid = _hex_to_kame(p["mid"])
+    light = _hex_to_kame(p["light"])
+    acc = _hex_to_kame(p["accent"])
+    acc_l = _hex_to_kame(p["accent_light"])
+    acc_d = _hex_to_kame(p["accent_dark"])
+    cl_m = _hex_to_kame(p["close_main"])
+    cl_l = _hex_to_kame(p["close_light"])
+    txt = _hex_to_kame(p["text_main"])
+
+    # ASCII-safe SMDH metadata for Anemone compatibility
+    st = (short_title or "Custom Theme").encode("ascii", errors="ignore").decode("ascii").strip() or "Custom Theme"
+    lt = (long_title or st).encode("ascii", errors="ignore").decode("ascii").strip() or st
+    pub = (publisher or "Handheld Studio").encode("ascii", errors="ignore").decode("ascii").strip() or "Handheld Studio"
+
+    lines = [
+        "[info]",
+        f"shorttitle = {st[:64]}",
+        f"longtitle = {lt[:128]}",
+        f"publisher = {pub[:64]}",
+        "icon = icon48.png",
+        "smallicon = icon24.png",
+        "regions = regionfree",
+        "flags = visible,allow3d,recordusage",
+        "",
+        "[frames]",
+        "top.type = texture",
+        f"top.frame = {top_frame}",
+        "bottom.type = texture",
+        f"bottom.frame = {bottom_frame}",
+        "",
+        "[textures]",
+        "top.image = top.png",
+        "bottom.image = bottom.png",
+        "",
+        "[colors]",
+        f"cursorcolor.dark = {acc_d}",
+        f"cursorcolor.main = {acc}",
+        f"cursorcolor.light = {acc_l}",
+        f"cursorcolor.glow = {acc_l}",
+        f"foldercolor.dark = {dark}",
+        f"foldercolor.main = {acc}",
+        f"foldercolor.light = {acc_l}",
+        f"foldercolor.shadow = {dark}",
+        f"filecolor.dark = {dark}",
+        f"filecolor.main = {mid}",
+        f"filecolor.light = {light}",
+        f"filecolor.shadow = {dark}cc",
+        f"arrowbuttoncolor.dark = {dark}",
+        f"arrowbuttoncolor.main = {light}",
+        f"arrowbuttoncolor.light = {acc}",
+        f"arrowbuttoncolor.shadow = {dark}cc",
+        f"arrowcolor.border = {dark}",
+        f"arrowcolor.unpressed = {acc_l}",
+        "arrowcolor.pressed = 0xffffff",
+        "open.textshadowpos = 1",
+        f"open.dark = {dark}",
+        f"open.main = {mid}",
+        f"open.light = {acc}",
+        f"open.shadow = {dark}cc",
+        f"open.glow = {acc_l}",
+        f"open.textshadow = {dark}",
+        f"open.textmain = {txt}",
+        "open.textselected = 0xffffff",
+        "close.textshadowpos = 1",
+        f"close.dark = {dark}",
+        f"close.main = {cl_m}",
+        f"close.light = {cl_l}",
+        f"close.shadow = {dark}cc",
+        f"close.glow = {cl_l}",
+        f"close.textshadow = {dark}",
+        f"close.textmain = {txt}",
+        "close.textselected = 0xffffff",
+        f"gametext.main = {mid}",
+        f"gametext.light = {acc}",
+        f"gametext.shadow = {dark}cc",
+        f"gametext.textmain = {txt}",
+        f"folderbgcolor.dark = {dark}",
+        f"folderbgcolor.main = {mid}",
+        f"folderbgcolor.light = {light}",
+        f"folderbgcolor.shadow = {dark}cc",
+        "folderarrowcolor.textshadowpos = 1",
+        f"folderarrowcolor.dark = {dark}",
+        f"folderarrowcolor.main = {light}",
+        f"folderarrowcolor.light = {acc}",
+        f"folderarrowcolor.shadow = {dark}cc",
+        f"folderarrowcolor.glow = {acc_l}",
+        f"folderarrowcolor.textshadow = {dark}",
+        f"folderarrowcolor.textmain = {txt}",
+        "folderarrowcolor.textselected = 0xffffff",
+        f"bottomcornerbuttoncolor.dark = {dark}",
+        f"bottomcornerbuttoncolor.main = {mid}",
+        f"bottomcornerbuttoncolor.light = {acc}",
+        f"bottomcornerbuttoncolor.shadow = {dark}",
+        f"bottomcornerbuttoncolor.iconmain = {acc_l}",
+        "bottomcornerbuttoncolor.iconlight = 0xffffff",
+        "",
+        "[audio]",
+    ]
+    if include_bgm:
+        lines.append("bgm = bgm.bcstm")
+    lines.append("")
+    rc_path.write_text("\n".join(lines), encoding="utf-8")
+
+
+def encode_safe_stereo_bcstm(
+    audio_in: str | Path,
+    out_bcstm: str | Path,
+    start_sec: float = 0.0,
+    max_sec: float = BCSTM_MAX_SAFE_DURATION_SEC,
+    gain_db: float = -1.5,
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Dict[str, Any]:
+    """Encodes STRICT stereo 16000 Hz DSP-ADPCM BCSTM <= 3,371,008 B and round-trip verifies it."""
+    conv = resolve_tools().get("brstm_converter")
+    if not conv:
+        raise RuntimeError("brstm_converter not found")
+    out_p = Path(out_bcstm)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+
+    cur_max = min(float(max_sec or BCSTM_MAX_SAFE_DURATION_SEC), BCSTM_MAX_SAFE_DURATION_SEC)
+    with tempfile.TemporaryDirectory(prefix="hts_bcstm_") as td:
+        for attempt in range(4):
+            wav_p = Path(td) / f"stereo16k_{attempt}.wav"
+            if log_cb:
+                log_cb(f"Preparing strict stereo 16kHz WAV (max {cur_max:.1f}s, gain {gain_db:+.1f} dB)...")
+            prepare_stereo_wav(
+                audio_in,
+                wav_p,
+                sample_rate=BCSTM_DEFAULT_SAMPLE_RATE,
+                start_sec=start_sec,
+                max_sec=cur_max,
+                gain_db=gain_db,
+            )
+            res = subprocess.run(
+                [conv, str(wav_p), "-o", str(out_p)],
+                capture_output=True,
+                text=True,
+                timeout=90,
+                **subproc_kwargs(),
+            )
+            if res.returncode != 0 or not out_p.exists():
+                raise RuntimeError(f"brstm_converter failed: {res.stderr.strip()}")
+            sz = out_p.stat().st_size
+            if sz <= BCSTM_HARD_MAX_BYTES:
+                break
+            # Proportionally trim duration by 5% safety margin and retry
+            cur_max = cur_max * (3_240_000 / sz)
+            if log_cb:
+                log_cb(f"BCSTM was {sz:,} B (> hard limit); tightening duration to {cur_max:.1f}s...")
+
+    val = validate_3ds_bcstm(out_p, run_decode_test=True)
+    if not val["passed"]:
+        raise RuntimeError(f"BCSTM failed safety gate: {'; '.join(val['errors'])}")
+    return val
+
+
+def build_3ds_theme(
+    proj: Dict[str, Any],
+    log_cb: Optional[Callable[[str], None]] = None,
+) -> Dict[str, Any]:
+    tools = resolve_tools()
+    kame = tools.get("kame_tools")
+    if not kame:
+        raise RuntimeError("kame-tools binary not found")
+
+    def _log(msg: str) -> None:
+        if log_cb:
+            log_cb(msg)
+
+    pdir = project_dir(proj["id"])
+    bdir = pdir / "build_3ds"
+    bdir.mkdir(parents=True, exist_ok=True)
+
+    cfg = proj["theme_3ds"]
+    src = proj["source"]
+    pal = {**DEFAULT_PALETTE, **(cfg.get("palette") or {})}
+    dark_rgb = _hex_to_rgb(pal["dark"], (12, 10, 28))
+    accent_rgb = _hex_to_rgb(pal["accent"], (38, 247, 217))
+
+    # Resolve Top & Bottom source images (either override image or extracted from video)
+    top_src_path = Path(cfg.get("top_image_override") or "")
+    bot_src_path = Path(cfg.get("bottom_image_override") or "")
+    vid_path = Path(src.get("video_path") or "")
+
+    if not top_src_path.is_file():
+        if not vid_path.is_file():
+            raise RuntimeError("No source video or top image available for 3DS build")
+        top_src_path = bdir / "raw_top.png"
+        _log(f"Extracting 3DS Top frame @ {cfg.get('top_time_sec', 15.0):.1f}s...")
+        extract_frame(vid_path, float(cfg.get("top_time_sec", 15.0)), top_src_path, 1280, 720)
+
+    if not bot_src_path.is_file():
+        if not vid_path.is_file():
+            bot_src_path = top_src_path
+        else:
+            bot_src_path = bdir / "raw_bottom.png"
+            _log(f"Extracting 3DS Bottom frame @ {cfg.get('bottom_time_sec', 45.0):.1f}s...")
+            extract_frame(vid_path, float(cfg.get("bottom_time_sec", 45.0)), bot_src_path, 1280, 720)
+
+    top_im_raw = Image.open(top_src_path).convert("RGB")
+    bot_im_raw = Image.open(bot_src_path).convert("RGB")
+
+    if cfg.get("top_crop_subtitle"):
+        top_im_raw = _crop_subtitle_band(top_im_raw)
+    if cfg.get("bottom_crop_subtitle"):
+        bot_im_raw = _crop_subtitle_band(bot_im_raw)
+
+    mode = cfg.get("mode", "slowscroll")
+    hinge_gap = int(cfg.get("hinge_gap_px", 56))
+
+    if mode == "portrait_hinge":
+        # Continuous dual-screen vertical portrait with physical hinge gap
+        total_h = 240 + hinge_gap + 240
+        src_p = top_im_raw
+        # Scale so vertical portrait fills cleanly across top + hinge + bottom
+        scale = total_h / src_p.height
+        new_w = max(220, min(400, int(round(src_p.width * scale))))
+        resized = src_p.resize((new_w, total_h), Image.Resampling.LANCZOS)
+        top_core = resized.crop((0, 0, new_w, 240))
+        bot_core = resized.crop((0, 240 + hinge_gap, new_w, total_h))
+
+        top_412 = _make_ambient_wings(src_p, top_core, 412, accent_rgb, dark_rgb)
+        if bot_core.width >= 320:
+            bx = (bot_core.width - 320) // 2
+            bot_320 = bot_core.crop((bx, 0, bx + 320, 240))
+        else:
+            bot_320 = _make_ambient_wings(src_p, bot_core, 320, accent_rgb, dark_rgb)
+        bot_320 = _veil_bottom(bot_320, dark_rgb, accent_rgb, alpha=0.14)
+        top_tex = _pad_pow2(top_412, 512, 256)
+        bot_tex = _pad_pow2(bot_320, 512, 256)
+        top_400_prev = top_412.crop((0, 0, 400, 240))
+        top_frame_type = "single"
+        bot_frame_type = "single"
+    elif mode == "single":
+        top_412 = ImageOps.fit(top_im_raw, (412, 240), method=Image.Resampling.LANCZOS)
+        bot_320 = _veil_bottom(ImageOps.fit(bot_im_raw, (320, 240), method=Image.Resampling.LANCZOS), dark_rgb, accent_rgb)
+        top_tex = _pad_pow2(top_412, 512, 256)
+        bot_tex = _pad_pow2(bot_320, 512, 256)
+        top_400_prev = top_412.crop((0, 0, 400, 240))
+        top_frame_type = "single"
+        bot_frame_type = "single"
+    else:
+        # slowscroll panoramic top (1008x240 padded to 1024x256) + single/pagescroll bottom
+        top_412 = ImageOps.fit(top_im_raw, (412, 240), method=Image.Resampling.LANCZOS)
+        # Create smooth panoramic 1008x240 canvas (mirrored ambient extension if 16:9)
+        pan_w = 1008
+        if top_im_raw.width / max(1, top_im_raw.height) >= 3.0:
+            pan = ImageOps.fit(top_im_raw, (pan_w, 240), method=Image.Resampling.LANCZOS)
+        else:
+            tile = ImageOps.fit(top_im_raw, (428, 240), method=Image.Resampling.LANCZOS)
+            tile_flip = ImageOps.mirror(tile)
+            pan = Image.new("RGB", (pan_w, 240), dark_rgb)
+            pan.paste(tile, (0, 0))
+            pan.paste(tile_flip, (428, 0))
+            pan.paste(tile.crop((0, 0, pan_w - 856, 240)), (856, 0))
+        bot_320 = _veil_bottom(ImageOps.fit(bot_im_raw, (320, 240), method=Image.Resampling.LANCZOS), dark_rgb, accent_rgb)
+        top_tex = _pad_pow2(pan, 1024, 256)
+        bot_tex = _pad_pow2(bot_320, 512, 256)
+        top_400_prev = pan.crop((0, 0, 400, 240))
+        top_frame_type = "slowscroll"
+        bot_frame_type = "single"
+
+    top_tex.save(bdir / "top.png", "PNG")
+    bot_tex.save(bdir / "bottom.png", "PNG")
+    _make_icon(top_im_raw, accent_rgb, 48).save(bdir / "icon48.png", "PNG")
+    _make_icon(top_im_raw, accent_rgb, 24).save(bdir / "icon24.png", "PNG")
+
+    prev_path = bdir / "preview.png"
+    mock_path = bdir / "hinge_mockup.png"
+    _make_anemone_preview(top_400_prev, bot_320, accent_rgb, dark_rgb).save(prev_path, "PNG")
+    _make_hinge_mockup(top_400_prev, bot_320, accent_rgb, hinge_gap).save(mock_path, "PNG")
+
+    # Audio BCSTM
+    include_bgm = bool(cfg.get("bgm_enabled", True))
+    audio_src = Path(src.get("audio_path") or src.get("video_path") or "")
+    bcstm_path = bdir / "bgm.bcstm"
+    if include_bgm and audio_src.is_file():
+        encode_safe_stereo_bcstm(
+            audio_src,
+            bcstm_path,
+            start_sec=float(cfg.get("bgm_start_sec", 0.0)),
+            max_sec=float(cfg.get("bgm_max_sec", BCSTM_MAX_SAFE_DURATION_SEC)),
+            gain_db=float(cfg.get("bgm_gain_db", -1.5)),
+            log_cb=_log,
+        )
+    else:
+        include_bgm = False
+        if bcstm_path.exists():
+            bcstm_path.unlink()
+
+    rc_path = bdir / "theme.rc"
+    _write_theme_rc(
+        rc_path,
+        short_title=proj.get("short_title") or proj["id"],
+        long_title=proj.get("title") or proj["id"],
+        publisher=proj.get("provider") or "Handheld Studio",
+        top_frame=top_frame_type,
+        bottom_frame=bot_frame_type,
+        pal=pal,
+        include_bgm=include_bgm,
+    )
+
+    raw_zip = bdir / "raw_kame.zip"
+    zip_name = cfg.get("zip_name") or f"{proj['id']}.zip"
+    if not zip_name.endswith(".zip"):
+        zip_name += ".zip"
+    final_zip = bdir / zip_name
+
+    _log("Compiling 3DS theme via kame-tools...")
+    res = subprocess.run(
+        [kame, "make3dstheme", "-c", str(rc_path), "-o", str(raw_zip)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        **subproc_kwargs(),
+    )
+    if res.returncode != 0 or not raw_zip.exists():
+        raise RuntimeError(f"kame-tools failed: {res.stderr.strip() or res.stdout.strip()}")
+
+    with zipfile.ZipFile(raw_zip, "r") as zin, zipfile.ZipFile(final_zip, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            tname = "body_LZ.bin" if item.filename.lower() == "body_lz.bin" else item.filename
+            comp = zipfile.ZIP_STORED if tname == "bgm.bcstm" else zipfile.ZIP_DEFLATED
+            zout.writestr(tname, data, compress_type=comp)
+        zout.write(prev_path, "preview.png", compress_type=zipfile.ZIP_DEFLATED)
+
+    # Mandatory kame-tools round-trip extract check + full validator gate
+    _log("Running strict 3DS pre-flight safety gate (CSTM stereo + decode + ZIP)...")
+    vdir = bdir / "verify_extract"
+    if vdir.exists():
+        shutil.rmtree(vdir)
+    vdir.mkdir(parents=True, exist_ok=True)
+    ext_res = subprocess.run(
+        [kame, "extract3dstheme", "-i", str(final_zip), "-o", str(vdir / "out.rc"), "-r", str(vdir)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        **subproc_kwargs(),
+    )
+    val = validate_3ds_zip(final_zip, require_bgm=include_bgm)
+    val["checks"].append(
+        {
+            "name": "kame_roundtrip_extract",
+            "ok": ext_res.returncode == 0 and (vdir / "out.rc").exists(),
+            "detail": "kame-tools extract3dstheme round-trip OK" if ext_res.returncode == 0 else ext_res.stderr.strip()[:160],
+            "severity": "error",
+        }
+    )
+    val["errors"] = [c["detail"] for c in val["checks"] if not c["ok"] and c["severity"] == "error"]
+    val["passed"] = len(val["errors"]) == 0
+
+    proj["build"]["last_built_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    proj["build"]["zip_3ds_path"] = str(final_zip)
+    proj["build"]["preview_3ds_path"] = str(prev_path)
+    proj["build"]["hinge_mockup_path"] = str(mock_path)
+    proj["build"]["validation_3ds"] = val
+    save_project(proj)
+
+    if not val["passed"]:
+        raise RuntimeError("3DS safety gate FAILED: " + "; ".join(val["errors"]))
+    _log(f"3DS build PASSED safety gate: {final_zip.name} ({final_zip.stat().st_size/1024/1024:.2f} MB)")
+    return {"zip_path": str(final_zip), "validation": val}

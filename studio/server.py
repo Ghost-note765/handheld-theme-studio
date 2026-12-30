@@ -1,0 +1,616 @@
+"""Local ThreadingHTTPServer REST API & static UI server for Handheld Theme Studio.
+Strictly bound to 127.0.0.1 (localhost-only, never exposed to LAN).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import mimetypes
+import os
+import shutil
+import threading
+import time
+import traceback
+import uuid
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
+from urllib.parse import parse_qs, unquote, urlparse
+
+from PIL import Image, ImageOps
+
+from . import __version__
+from .builder_3ds import _crop_subtitle_band, _hex_to_rgb, _veil_bottom, build_3ds_theme
+from .builder_psv import build_psv_theme
+from .config import (
+    CACHE_DIR,
+    CREDITS,
+    DEFAULT_PORT,
+    DEFAULT_SCRATCH_DIR,
+    PLATFORM_NAME,
+    PROJECTS_DIR,
+    WEB_DIR,
+    active_audio_backend,
+    active_media_backend,
+    ensure_dirs,
+    required_tool_keys,
+    resolve_tools,
+)
+from .deployer import deploy_3ds_project, deploy_psv_project, probe_all_consoles
+from .importer import import_existing_library
+from .media import (
+    download_media_url,
+    ensure_media_helper,
+    extract_frame,
+    generate_filmstrip_and_autopick,
+    probe_video,
+)
+from .models import (
+    list_projects,
+    load_consoles,
+    load_project,
+    new_project_dict,
+    project_dir,
+    save_consoles,
+    save_project,
+)
+from .validator import validate_3ds_zip, validate_psv_theme
+
+JOBS_LOCK = threading.Lock()
+JOBS: Dict[str, Dict[str, Any]] = {}
+
+
+def start_job(kind: str, target_id: str, fn: Callable[[Callable[[str], None], Callable[[int], None]], Any]) -> str:
+    jid = uuid.uuid4().hex[:12]
+    job = {
+        "id": jid,
+        "kind": kind,
+        "target_id": target_id,
+        "status": "running",
+        "progress": 5,
+        "logs": [f"[{time.strftime('%H:%M:%S')}] Started {kind} ({target_id})"],
+        "result": None,
+        "error": None,
+        "started_at": time.time(),
+        "finished_at": None,
+    }
+    with JOBS_LOCK:
+        JOBS[jid] = job
+
+    def log_cb(msg: str) -> None:
+        with JOBS_LOCK:
+            job["logs"].append(f"[{time.strftime('%H:%M:%S')}] {msg}")
+            if len(job["logs"]) > 400:
+                job["logs"] = job["logs"][-400:]
+
+    def prog_cb(pct: int) -> None:
+        with JOBS_LOCK:
+            job["progress"] = max(0, min(100, int(pct)))
+
+    def runner() -> None:
+        try:
+            res = fn(log_cb, prog_cb)
+            with JOBS_LOCK:
+                job["status"] = "done"
+                job["progress"] = 100
+                job["result"] = res
+                job["finished_at"] = time.time()
+                job["logs"].append(f"[{time.strftime('%H:%M:%S')}] Completed cleanly.")
+        except Exception as e:
+            with JOBS_LOCK:
+                job["status"] = "error"
+                job["error"] = str(e)
+                job["finished_at"] = time.time()
+                job["logs"].append(f"[{time.strftime('%H:%M:%S')}] ERROR: {e}")
+
+    t = threading.Thread(target=runner, daemon=True)
+    t.start()
+    return jid
+
+
+def _is_safe_media_path(p: Path) -> bool:
+    """Restrict served files strictly to workspace or optional configured import roots."""
+    rp = p.resolve()
+    allowed_roots = [PROJECTS_DIR.resolve(), CACHE_DIR.resolve()]
+    if DEFAULT_SCRATCH_DIR and DEFAULT_SCRATCH_DIR.exists():
+        allowed_roots.append(DEFAULT_SCRATCH_DIR.resolve())
+    for root in allowed_roots:
+        try:
+            rp.relative_to(root)
+            return True
+        except ValueError:
+            continue
+    return False
+
+
+class StudioHandler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, format: str, *args: Any) -> None:
+        # Quiet stdout unless debugging
+        if os.environ.get("HTS_DEBUG"):
+            super().log_message(format, *args)
+
+    def _send_json(self, data: Any, status: int = 200) -> None:
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_file(self, path: Path, cache_sec: int = 0) -> None:
+        if not path.is_file():
+            self._send_json({"error": "File not found"}, 404)
+            return
+        ctype, _ = mimetypes.guess_type(str(path))
+        if not ctype:
+            ctype = "application/octet-stream"
+        data = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        if cache_sec > 0:
+            self.send_header("Cache-Control", f"public, max-age={cache_sec}")
+        else:
+            self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_json_body(self) -> Dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0") or "0")
+        if length <= 0:
+            return {}
+        raw = self.rfile.read(length)
+        return json.loads(raw.decode("utf-8"))
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        qs = parse_qs(parsed.query)
+
+        try:
+            if path == "/api/status":
+                tools = resolve_tools()
+                projs = list_projects()
+                consoles = load_consoles()
+                self._send_json(
+                    {
+                        "version": __version__,
+                        "platform": PLATFORM_NAME,
+                        "media_backend": active_media_backend(tools),
+                        "audio_backend": active_audio_backend(tools),
+                        "required_tools": required_tool_keys(tools),
+                        "tools": tools,
+                        "projects_count": len(projs),
+                        "consoles_count": len(consoles),
+                        "credits": CREDITS,
+                    }
+                )
+                return
+
+            if path == "/api/projects":
+                self._send_json({"projects": list_projects()})
+                return
+
+            if path.startswith("/api/projects/"):
+                parts = path.strip("/").split("/")
+                pid = parts[2]
+                proj = load_project(pid)
+                if not proj:
+                    self._send_json({"error": f"Project {pid} not found"}, 404)
+                    return
+                if len(parts) == 3:
+                    self._send_json({"project": proj})
+                    return
+                if len(parts) == 4 and parts[3] == "frame":
+                    t_sec = float(qs.get("t", ["10"])[0])
+                    max_w = int(qs.get("w", ["480"])[0])
+                    max_h = int(qs.get("h", ["272"])[0])
+                    sim = (qs.get("sim", ["raw"])[0] or "raw").lower()
+                    crop_sub = qs.get("crop_sub", ["0"])[0] in ("1", "true", "yes")
+                    res_str = qs.get("res", ["480x272"])[0]
+                    dark_hex = qs.get("dark", [proj.get("theme_3ds", {}).get("palette", {}).get("dark", "#0c0a1c")])[0]
+                    acc_hex = qs.get("accent", [proj.get("theme_3ds", {}).get("palette", {}).get("accent", "#26f7d9")])[0]
+
+                    vp = Path(proj["source"].get("video_path") or "")
+                    if not vp.is_file():
+                        self._send_json({"error": "No source video for frame preview"}, 404)
+                        return
+                    raw_key = hashlib.md5(f"{vp}:{t_sec:.2f}:960x540".encode()).hexdigest()
+                    raw_png = CACHE_DIR / f"frame_{raw_key}.png"
+                    if not raw_png.exists():
+                        extract_frame(vp, t_sec, raw_png, 960, 540)
+
+                    if sim == "raw" and not crop_sub:
+                        key = hashlib.md5(f"{vp}:{t_sec:.2f}:{max_w}x{max_h}".encode()).hexdigest()
+                        out_png = CACHE_DIR / f"frame_{key}.png"
+                        if not out_png.exists():
+                            extract_frame(vp, t_sec, out_png, max_w, max_h)
+                        self._send_file(out_png, cache_sec=3600)
+                        return
+
+                    sim_key = hashlib.md5(
+                        f"{vp}:{t_sec:.2f}:{sim}:{crop_sub}:{res_str}:{dark_hex}:{acc_hex}".encode()
+                    ).hexdigest()
+                    sim_png = CACHE_DIR / f"sim_{sim_key}.png"
+                    if not sim_png.exists():
+                        import numpy as np
+
+                        with Image.open(raw_png) as src_im:
+                            im = src_im.convert("RGB")
+                        if crop_sub:
+                            im = _crop_subtitle_band(im)
+
+                        if sim == "3ds_top":
+                            im = ImageOps.fit(im, (400, 240), method=Image.Resampling.LANCZOS)
+                            # Exact 3DS body_LZ.bin RGB565 quantization simulation
+                            arr = np.asarray(im, dtype=np.uint8).copy()
+                            arr[:, :, 0] = (arr[:, :, 0] & 0xF8) | (arr[:, :, 0] >> 5)
+                            arr[:, :, 1] = (arr[:, :, 1] & 0xFC) | (arr[:, :, 1] >> 6)
+                            arr[:, :, 2] = (arr[:, :, 2] & 0xF8) | (arr[:, :, 2] >> 5)
+                            im = Image.fromarray(arr)
+                        elif sim == "3ds_bot":
+                            im = ImageOps.fit(im, (320, 240), method=Image.Resampling.LANCZOS)
+                            im = _veil_bottom(im, _hex_to_rgb(dark_hex), _hex_to_rgb(acc_hex))
+                            arr = np.asarray(im, dtype=np.uint8).copy()
+                            arr[:, :, 0] = (arr[:, :, 0] & 0xF8) | (arr[:, :, 0] >> 5)
+                            arr[:, :, 1] = (arr[:, :, 1] & 0xFC) | (arr[:, :, 1] >> 6)
+                            arr[:, :, 2] = (arr[:, :, 2] & 0xF8) | (arr[:, :, 2] >> 5)
+                            im = Image.fromarray(arr)
+                        elif sim == "psv_vtv":
+                            vw, vh = (320, 176) if res_str == "320x176" else (480, 272)
+                            im = ImageOps.fit(im, (vw, vh), method=Image.Resampling.LANCZOS)
+                            # Exact VTV1 256-color MedianCut palette quantization (no dither)
+                            im = im.quantize(
+                                colors=256,
+                                method=Image.Quantize.MEDIANCUT,
+                                dither=Image.Dither.NONE,
+                            ).convert("RGB")
+                        else:
+                            im.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+
+                        im.save(sim_png, "PNG")
+                    self._send_file(sim_png, cache_sec=3600)
+                    return
+                if len(parts) == 4 and parts[3] == "preview":
+                    kind = qs.get("kind", ["3ds"])[0]
+                    if kind == "hinge":
+                        fp = Path(proj["build"].get("hinge_mockup_path") or "")
+                        if not fp.is_file():
+                            fp = Path(proj["build"].get("preview_3ds_path") or "")
+                    elif kind.startswith("psv_p"):
+                        pnum = kind.replace("psv_p", "")
+                        d = Path(proj["build"].get("dir_psv_path") or "")
+                        fp = d / f"bg{pnum}t.png"
+                        if not fp.is_file():
+                            fp = d / f"bg{pnum}.png"
+                    elif kind == "psv_lock":
+                        d = Path(proj["build"].get("dir_psv_path") or "")
+                        fp = d / "preview_lockscreen.png"
+                    else:
+                        fp = Path(proj["build"].get("preview_3ds_path") or "")
+                    if fp.is_file() and _is_safe_media_path(fp):
+                        self._send_file(fp, cache_sec=10)
+                    else:
+                        self._send_json({"error": "Preview not available"}, 404)
+                    return
+                if len(parts) == 5 and parts[3] == "filmstrip":
+                    fn = Path(parts[4]).name
+                    fp = project_dir(pid) / "filmstrip" / fn
+                    if fp.is_file():
+                        self._send_file(fp, cache_sec=3600)
+                    else:
+                        self._send_json({"error": "Filmstrip frame not found"}, 404)
+                    return
+
+            if path == "/api/consoles":
+                self._send_json({"consoles": load_consoles()})
+                return
+
+            if path.startswith("/api/jobs/"):
+                jid = path.split("/")[-1]
+                with JOBS_LOCK:
+                    job = JOBS.get(jid)
+                if not job:
+                    self._send_json({"error": "Job not found"}, 404)
+                    return
+                self._send_json({"job": job})
+                return
+
+            if path == "/api/jobs":
+                with JOBS_LOCK:
+                    items = sorted(JOBS.values(), key=lambda x: x["started_at"], reverse=True)[:25]
+                self._send_json({"jobs": items})
+                return
+
+            # Static Aqua UI files
+            if path == "/" or path == "":
+                self._send_file(WEB_DIR / "index.html")
+                return
+            rel = path.lstrip("/")
+            cand = (WEB_DIR / rel).resolve()
+            try:
+                cand.relative_to(WEB_DIR.resolve())
+                if cand.is_file():
+                    self._send_file(cand)
+                    return
+            except ValueError:
+                pass
+
+            self._send_json({"error": f"Not found: {path}"}, 404)
+        except Exception as e:
+            self._send_json({"error": str(e), "trace": traceback.format_exc()[-400:]}, 500)
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        try:
+            body = self._read_json_body()
+
+            if path == "/api/projects":
+                title = (body.get("title") or "").strip()
+                pid = (body.get("id") or title or f"theme_{int(time.time())}").strip()
+                proj = new_project_dict(
+                    project_id=pid,
+                    title=title or pid,
+                    youtube_url=(body.get("youtube_url") or "").strip(),
+                    video_path=(body.get("video_path") or "").strip(),
+                    audio_path=(body.get("audio_path") or "").strip(),
+                    short_title=(body.get("short_title") or "").strip(),
+                    provider=(body.get("provider") or "Handheld Studio").strip(),
+                )
+                # Ensure unique id
+                base_id = proj["id"]
+                idx = 2
+                while load_project(proj["id"]) is not None:
+                    proj["id"] = f"{base_id}_{idx}"
+                    idx += 1
+                save_project(proj)
+                self._send_json({"project": proj}, 201)
+                return
+
+            if path == "/api/import-existing":
+                res = import_existing_library(overwrite=bool(body.get("overwrite", False)))
+                self._send_json(res)
+                return
+
+            if path == "/api/consoles":
+                consoles = body.get("consoles")
+                if not isinstance(consoles, list):
+                    self._send_json({"error": "consoles must be a list"}, 400)
+                    return
+                save_consoles(consoles)
+                self._send_json({"consoles": consoles})
+                return
+
+            if path == "/api/consoles/probe":
+                consoles = load_consoles()
+                results = probe_all_consoles(consoles, timeout=float(body.get("timeout", 3.5)))
+                self._send_json({"results": results})
+                return
+
+            if path.startswith("/api/projects/"):
+                parts = path.strip("/").split("/")
+                pid = parts[2]
+                proj = load_project(pid)
+                if not proj:
+                    self._send_json({"error": f"Project {pid} not found"}, 404)
+                    return
+
+                if len(parts) == 4 and parts[3] == "ingest":
+                    media_url = (
+                        body.get("source_url")
+                        or body.get("youtube_url")
+                        or proj["source"].get("source_url")
+                        or proj["source"].get("youtube_url")
+                        or ""
+                    ).strip()
+                    cookies_browser = (
+                        body.get("cookies_browser")
+                        if "cookies_browser" in body
+                        else proj["source"].get("cookies_browser", "")
+                    ) or ""
+                    v_path = (body.get("video_path") or proj["source"].get("video_path") or "").strip()
+                    a_path = (body.get("audio_path") or proj["source"].get("audio_path") or "").strip()
+                    count = int(body.get("strip_count", 24))
+
+                    def _do_ingest(log_cb, prog_cb):
+                        pdir = project_dir(pid)
+                        src_dir = pdir / "source"
+                        cur_v, cur_a = v_path, a_path
+                        if media_url and not (cur_v and Path(cur_v).is_file() and not body.get("force_download")):
+                            prog_cb(15)
+                            dl = download_media_url(
+                                media_url,
+                                src_dir,
+                                cookies_browser=cookies_browser,
+                                log_cb=log_cb,
+                            )
+                            cur_v = dl["video_path"]
+                            cur_a = dl["audio_path"]
+                            if dl.get("title") and (proj["title"] == proj["id"] or not proj["title"]):
+                                proj["title"] = dl["title"]
+                                proj["short_title"] = dl["title"][:20]
+                            proj["source"]["youtube_url"] = dl.get("clean_url") or media_url
+                            proj["source"]["source_url"] = dl.get("clean_url") or media_url
+                            proj["source"]["cookies_browser"] = cookies_browser
+                        if not cur_v or not Path(cur_v).is_file():
+                            raise RuntimeError("No valid video file found. Provide a YouTube/Bilibili URL, BV ID, or local MP4 path.")
+                        proj["source"]["video_path"] = cur_v
+                        proj["source"]["audio_path"] = cur_a if (cur_a and Path(cur_a).is_file()) else cur_v
+
+                        prog_cb(45)
+                        log_cb("Probing video dimensions & orientation via native AVFoundation...")
+                        pmeta = probe_video(cur_v)
+                        proj["source"].update(pmeta)
+                        if pmeta.get("is_portrait"):
+                            log_cb("Portrait video detected! Switching 3DS default mode to portrait_hinge.")
+                            proj["theme_3ds"]["mode"] = "portrait_hinge"
+
+                        prog_cb(65)
+                        log_cb(f"Generating {count}-frame filmstrip with Flash-Frame & Subtitle-Risk analysis...")
+                        strip_res = generate_filmstrip_and_autopick(
+                            cur_v, pdir / "filmstrip", count=count, num_psv_pages=len(proj["theme_psv"]["pages"]) or 7
+                        )
+                        proj["source"]["filmstrip"] = strip_res["filmstrip"]
+                        if body.get("apply_autopick", True):
+                            proj["theme_3ds"]["top_time_sec"] = strip_res["recommended_3ds"]["top_time_sec"]
+                            proj["theme_3ds"]["bottom_time_sec"] = strip_res["recommended_3ds"]["bottom_time_sec"]
+                            proj["theme_psv"]["pages"] = strip_res["recommended_psv_pages"]
+                            if strip_res.get("recommended_palette"):
+                                proj["theme_3ds"]["palette"] = strip_res["recommended_palette"]
+                        save_project(proj)
+                        prog_cb(100)
+                        return {"project": proj}
+
+                    jid = start_job("ingest", pid, _do_ingest)
+                    self._send_json({"job_id": jid}, 202)
+                    return
+
+                if len(parts) == 4 and parts[3] == "build":
+                    target = body.get("target", "both")  # 3ds | psv | both
+
+                    def _do_build(log_cb, prog_cb):
+                        p = load_project(pid)
+                        if not p:
+                            raise RuntimeError("Project disappeared")
+                        out: Dict[str, Any] = {}
+                        if target in ("3ds", "both") and p["theme_3ds"].get("enabled", True):
+                            prog_cb(20)
+                            out["3ds"] = build_3ds_theme(p, log_cb=log_cb)
+                            p = load_project(pid)
+                        if target in ("psv", "both") and p["theme_psv"].get("enabled", True):
+                            prog_cb(60)
+                            out["psv"] = build_psv_theme(p, log_cb=log_cb)
+                            p = load_project(pid)
+                        prog_cb(100)
+                        return {"project": p, "artifacts": out}
+
+                    jid = start_job(f"build_{target}", pid, _do_build)
+                    self._send_json({"job_id": jid}, 202)
+                    return
+
+                if len(parts) == 4 and parts[3] == "validate":
+                    res: Dict[str, Any] = {}
+                    z3 = proj["build"].get("zip_3ds_path")
+                    if z3 and Path(z3).is_file():
+                        v3 = validate_3ds_zip(z3, require_bgm=bool(proj["theme_3ds"].get("bgm_enabled", True)))
+                        proj["build"]["validation_3ds"] = v3
+                        res["3ds"] = v3
+                    dp = proj["build"].get("dir_psv_path")
+                    if dp and Path(dp).is_dir():
+                        vp = validate_psv_theme(dp)
+                        proj["build"]["validation_psv"] = vp
+                        res["psv"] = vp
+                    save_project(proj)
+                    self._send_json({"project": proj, "validation": res})
+                    return
+
+            if path == "/api/deploy":
+                project_ids = body.get("project_ids") or []
+                console_ids = set(body.get("console_ids") or [])
+                register_db = bool(body.get("register_db", True))
+                force = bool(body.get("force", False))
+                all_consoles = load_consoles()
+                selected_consoles = [c for c in all_consoles if not console_ids or c["id"] in console_ids]
+
+                def _do_deploy(log_cb, prog_cb):
+                    summary: List[Dict[str, Any]] = []
+                    total = max(1, len(project_ids))
+                    c3 = [c for c in selected_consoles if c["platform"] == "3ds"]
+                    cp = [c for c in selected_consoles if c["platform"] == "psv"]
+                    for idx, pid in enumerate(project_ids):
+                        proj = load_project(pid)
+                        if not proj:
+                            log_cb(f"Skipping unknown project: {pid}")
+                            continue
+                        prog_cb(int((idx / total) * 90) + 5)
+                        item_res: Dict[str, Any] = {"project_id": pid}
+                        if c3 and proj["build"].get("zip_3ds_path") and Path(proj["build"]["zip_3ds_path"]).is_file():
+                            item_res["3ds"] = deploy_3ds_project(proj, c3, force=force, log_cb=log_cb)
+                        if cp and proj["build"].get("dir_psv_path") and Path(proj["build"]["dir_psv_path"]).is_dir():
+                            item_res["psv"] = deploy_psv_project(
+                                proj, cp[0], register_db=register_db, force=force, log_cb=log_cb
+                            )
+                        summary.append(item_res)
+                    prog_cb(100)
+                    return {"deployed": summary}
+
+                jid = start_job("deploy", ",".join(project_ids[:3]), _do_deploy)
+                self._send_json({"job_id": jid}, 202)
+                return
+
+            self._send_json({"error": f"Not found: {path}"}, 404)
+        except Exception as e:
+            self._send_json({"error": str(e)}, 500)
+
+    def do_PUT(self) -> None:
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        try:
+            body = self._read_json_body()
+            if path.startswith("/api/projects/"):
+                pid = path.strip("/").split("/")[2]
+                proj = load_project(pid)
+                if not proj:
+                    self._send_json({"error": f"Project {pid} not found"}, 404)
+                    return
+                for key in ("title", "short_title", "provider"):
+                    if key in body:
+                        proj[key] = body[key]
+                if "source" in body and isinstance(body["source"], dict):
+                    proj["source"].update(body["source"])
+                if "theme_3ds" in body and isinstance(body["theme_3ds"], dict):
+                    proj["theme_3ds"].update(body["theme_3ds"])
+                if "theme_psv" in body and isinstance(body["theme_psv"], dict):
+                    proj["theme_psv"].update(body["theme_psv"])
+                save_project(proj)
+                self._send_json({"project": proj})
+                return
+            self._send_json({"error": f"Not found: {path}"}, 404)
+        except Exception as e:
+            self._send_json({"error": str(e)}, 500)
+
+    def do_DELETE(self) -> None:
+        parsed = urlparse(self.path)
+        path = unquote(parsed.path)
+        if path.startswith("/api/projects/"):
+            pid = path.strip("/").split("/")[2]
+            pdir = project_dir(pid)
+            if not pdir.exists():
+                self._send_json({"error": "Project not found"}, 404)
+                return
+            shutil.rmtree(pdir)
+            self._send_json({"deleted": pid})
+            return
+        self._send_json({"error": "Not found"}, 404)
+
+
+def run_server(port: int = DEFAULT_PORT, host: str = "127.0.0.1") -> None:
+    ensure_dirs()
+    if active_media_backend() == "avfoundation":
+        try:
+            ensure_media_helper()
+        except Exception as e:
+            print(f"[WARN] Could not pre-compile Swift hts-media helper: {e}")
+
+    # Auto-import existing library if workspace is completely empty
+    if not list_projects():
+        try:
+            imp = import_existing_library()
+            if imp["count"]:
+                print(f"[Studio] Imported {imp['count']} existing 3DS/PSV theme projects.")
+        except Exception:
+            pass
+
+    server = ThreadingHTTPServer((host, port), StudioHandler)
+    print(f"Handheld Theme Studio v{__version__} listening on http://{host}:{port}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
