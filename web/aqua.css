@@ -483,9 +483,16 @@ html, body {
 }
 .aqua-grid-2 {
   display: grid;
-  grid-template-columns: minmax(456px, 0.95fr) minmax(420px, 1.05fr);
-  gap: 16px;
+  grid-template-columns: minmax(330px, 0.86fr) minmax(340px, 1.14fr);
+  gap: 14px;
   align-items: start;
+}
+.aqua-grid-2 > * {
+  min-width: 0;
+}
+.sticky-preview-card {
+  position: sticky;
+  top: 0;
 }
 .aqua-grid-equal {
   display: grid;
@@ -781,25 +788,26 @@ html, body {
 .n3ds-shell {
   background: linear-gradient(180deg, #f9fafc 0%, #e4e7ed 50%, #d2d6de 100%);
   border: 1px solid #8c929e;
-  border-radius: 16px;
-  padding: 16px 18px;
+  border-radius: 14px;
+  padding: 12px 14px;
   box-shadow: 0 8px 20px rgba(0,0,0,0.22), inset 0 2px 0 rgba(255,255,255,0.95);
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 452px;
+  width: 100%;
+  max-width: 372px;
   margin: 0 auto;
 }
 .n3ds-bezel-top {
+  width: 100%;
   background: #181a20;
-  padding: 8px 10px;
-  border-radius: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
   border: 1px solid #0b0c10;
   box-shadow: inset 0 2px 6px rgba(0,0,0,0.8);
 }
 .n3ds-screen-top {
-  width: 400px;
-  max-width: 100%;
+  width: 100%;
   aspect-ratio: 400 / 240;
   background: #0d1018;
   overflow: hidden;
@@ -813,28 +821,28 @@ html, body {
 }
 .n3ds-hinge {
   width: 100%;
-  margin: 6px 0;
+  margin: 5px 0;
   border-radius: 999px;
   background: linear-gradient(180deg, #c7ccd6 0%, #eef1f6 38%, #afb6c4 72%, #8e96a6 100%);
   border: 1px solid #7d8594;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: #3f4756;
   letter-spacing: 0.06em;
   text-shadow: 0 1px 0 rgba(255,255,255,0.7);
 }
 .n3ds-bezel-bot {
+  width: 80%;
   background: #181a20;
-  padding: 7px 9px;
+  padding: 6px 7px;
   border-radius: 6px;
   border: 1px solid #0b0c10;
 }
 .n3ds-screen-bot {
-  width: 320px;
-  max-width: 100%;
+  width: 100%;
   aspect-ratio: 320 / 240;
   background: #0d1018;
   overflow: hidden;
