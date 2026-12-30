@@ -384,11 +384,11 @@ class StudioHandler(BaseHTTPRequestHandler):
                     hinge3 = Path(build["hinge_mockup_path"]) if build.get("hinge_mockup_path") else None
                     psv_dir = Path(build["dir_psv_path"]) if build.get("dir_psv_path") else None
 
-                    if kind in ("3ds_top", "3ds_bot"):
-                        # Serve actual built 3DS top (400x240) or bottom (320x240) art cleanly!
+                    if kind in ("3ds_top", "3ds_top_pan", "3ds_bot"):
+                        # Serve actual built 3DS top (400x240 or full 1008x240 panorama) or bottom (320x240) art!
                         src_img = None
                         if prev3 and prev3.is_file():
-                            cand = prev3.parent / ("top.png" if kind == "3ds_top" else "bottom.png")
+                            cand = prev3.parent / ("bottom.png" if kind == "3ds_bot" else "top.png")
                             src_img = cand if cand.is_file() else prev3
                         if not src_img or not src_img.is_file():
                             self._send_json({"error": "Built 3DS texture not available"}, 404)
@@ -399,7 +399,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                             with Image.open(src_img) as im:
                                 rgb = im.convert("RGB")
                                 if src_img.name == "preview.png" and rgb.height >= 480:
-                                    crop = rgb.crop((0, 0, 400, 240)) if kind == "3ds_top" else rgb.crop((40, 240, 360, 480))
+                                    crop = rgb.crop((0, 0, 400, 240)) if kind != "3ds_bot" else rgb.crop((40, 240, 360, 480))
+                                elif kind == "3ds_top_pan":
+                                    pan_w = 1008 if rgb.width >= 1008 else min(400, rgb.width)
+                                    crop = rgb.crop((0, 0, pan_w, min(240, rgb.height)))
                                 elif kind == "3ds_top":
                                     crop = rgb.crop((0, 0, min(400, rgb.width), min(240, rgb.height)))
                                 else:

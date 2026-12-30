@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.10" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.11" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -235,7 +235,15 @@
                           <div class="lcd-pixel-grid"></div>
                           <div class="hud-3ds-top">
                             <div class="hud-3ds-topbar"><span>INTERNET</span><span>12/30 (Wed) 23:12  ▮▮▮▮</span></div>
+                            <div class="hud-3ds-banner" id="hud-3ds-banner">
+                              <div class="hud-3ds-banner-card" id="hud-3ds-banner-card">
+                                <div class="hud-3ds-banner-icon" id="hud-3ds-banner-icon">3DS</div>
+                                <div class="hud-3ds-banner-title" id="hud-3ds-banner-title">Anemone3DS / Game</div>
+                                <div class="hud-3ds-banner-sub" id="hud-3ds-banner-sub">按 X 切换或移至空槽隐藏</div>
+                              </div>
+                            </div>
                           </div>
+                          <div class="hud-3ds-toast" id="hud-3ds-toast"></div>
                           <div class="n3ds-subtitle-mask" id="mask-3ds-top-sub" style="display:none;">已裁去底部 16% 字幕带</div>
                         </div>
                       </div>
@@ -250,8 +258,13 @@
                   <div class="n3ds-deck">
                     <div class="n3ds-deck-main">
                       <div class="n3ds-ctrl-col">
-                        <div class="n3ds-cpad-well"><div class="n3ds-cpad"></div></div>
-                        <div class="n3ds-dpad"></div>
+                        <div class="n3ds-cpad-well"><div class="n3ds-cpad" id="hw-cpad" title="点击左右/上下滑动（模拟 SlowScroll 滚屏）"></div></div>
+                        <div class="n3ds-dpad" title="十字键：移动下屏光标 &amp; 测试上屏左右滚屏">
+                          <button type="button" class="dpad-hit dpad-up" id="hw-up" aria-label="Up"></button>
+                          <button type="button" class="dpad-hit dpad-down" id="hw-down" aria-label="Down"></button>
+                          <button type="button" class="dpad-hit dpad-left" id="hw-left" aria-label="Left"></button>
+                          <button type="button" class="dpad-hit dpad-right" id="hw-right" aria-label="Right"></button>
+                        </div>
                       </div>
                       <div class="n3ds-bezel-bot">
                         <div class="n3ds-screen-bot">
@@ -260,39 +273,38 @@
                           <div class="lcd-pixel-grid"></div>
                           <div class="hud-3ds-bot">
                             <div class="hud-3ds-bot-topbar"><span></span><span></span><span></span><span></span><span></span></div>
-                            <div class="hud-3ds-icon-grid">
-                              <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
-                              <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
-                              <div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div><div class="hud-3ds-icon-slot"></div>
-                            </div>
+                            <div class="hud-3ds-icon-grid" id="hud-3ds-icon-grid"></div>
                             <div class="hud-3ds-bot-bar">
                               <span class="hud-3ds-bot-pill">Manual</span>
-                              <span class="hud-3ds-bot-pill">Open</span>
+                              <span class="hud-3ds-bot-pill" id="hud-3ds-open-pill">Open</span>
                             </div>
                           </div>
                           <div class="n3ds-subtitle-mask" id="mask-3ds-bot-sub" style="display:none;">已裁去底部 16% 字幕带</div>
                         </div>
                       </div>
                       <div class="n3ds-ctrl-col n3ds-ctrl-right">
-                        <div class="n3ds-cstick"></div>
+                        <button type="button" class="n3ds-cstick" id="hw-cstick" title="C摇杆：切换 3D 视差微移"></button>
                         <div class="n3ds-abxy">
-                          <span class="btn-x"></span>
-                          <span class="btn-y"></span>
-                          <span class="btn-a"></span>
-                          <span class="btn-b"></span>
+                          <button type="button" class="btn-x" id="hw-x" title="X：切换上屏应用 Logo / 文件夹遮挡预览">X</button>
+                          <button type="button" class="btn-y" id="hw-y" title="Y：切换下屏图标缩放（2×4 / 3×5 / 4×6）">Y</button>
+                          <button type="button" class="btn-a" id="hw-a" title="A：模拟打开当前选中应用">A</button>
+                          <button type="button" class="btn-b" id="hw-b" title="B：切空槽隐藏上屏 Logo 并回中滚屏">B</button>
                         </div>
                         <div class="n3ds-side-ss">
-                          <div class="n3ds-side-dot-row"><span class="n3ds-side-dot"></span><span>START</span></div>
-                          <div class="n3ds-side-dot-row"><span class="n3ds-side-dot"></span><span>SELECT</span></div>
+                          <button type="button" class="n3ds-side-dot-row" id="hw-start-side" title="START：自动左右慢滚演示"><span class="n3ds-side-dot"></span><span>START</span></button>
+                          <button type="button" class="n3ds-side-dot-row" id="hw-select-side" title="SELECT：快速切换手头 ★ 实机配色"><span class="n3ds-side-dot"></span><span>SELECT</span></button>
                         </div>
                       </div>
                     </div>
                     <div class="n3ds-deck-foot">
-                      <span class="n3ds-pill-key n3ds-foot-ss">SELECT</span>
-                      <span class="n3ds-pill-key">HOME</span>
-                      <span class="n3ds-pill-key n3ds-foot-ss">START</span>
+                      <button type="button" class="n3ds-pill-key n3ds-foot-ss" id="hw-select-foot" title="SELECT：切换手头 ★ 实机配色">SELECT</button>
+                      <button type="button" class="n3ds-pill-key" id="hw-home" title="HOME：开关实机图标与顶栏遮罩">HOME</button>
+                      <button type="button" class="n3ds-pill-key n3ds-foot-ss" id="hw-start-foot" title="START：自动左右慢滚演示">START</button>
                     </div>
                   </div>
+                </div>
+                <div class="n3ds-key-legend">
+                  实机按键可点：<b>←/→/摇杆</b> 滚屏移光标 · <b>X</b> 切上屏 Logo 遮挡 · <b>Y</b> 切图标缩放 · <b>B</b> 隐藏 Logo 回中 · <b>START</b> 自动滚屏 · <b>SELECT</b> 切 ★ 机色 · <b>HOME</b> 开关 HUD
                 </div>
                 <div id="n3ds-mockup-built" style="display:none; text-align:center;">
                   <img id="img-3ds-built-preview" style="max-width:100%; max-height:480px; border:1px solid #888; border-radius:4px;" alt="Built 3DS Preview" />
@@ -550,6 +562,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.11"></script>
+  <script src="/app.js?v=1.0.13"></script>
 </body>
 </html>

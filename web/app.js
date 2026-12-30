@@ -14,6 +14,13 @@
     live3dsTop: false,
     live3dsBot: false,
     shellId: localStorage.getItem("hts_3ds_shell") || "n3dsll_pearl_white",
+    hwCursor: 0,           // active slot index on 3DS bottom icon grid
+    hwScrollPct: 0,        // 0..100 horizontal pan for SlowScroll top panorama
+    hwBannerMode: 0,       // 0=auto(follows cursor occupied/empty), 1=force Game Logo, 2=force Folder Logo, 3=force Hide
+    hwZoomLevel: 1,        // 0=large(4x2), 1=classic(5x3), 2=small(6x4)
+    hwAutoScrollTimer: null,
+    hwAutoScrollDir: 1,
+    hwToastTimer: null,
   };
 
   // Authentic official 3DS / 2DS family shell colorways (stylized non-photorealistic palettes)
@@ -772,8 +779,11 @@
     } else if (hasBuilt) {
       const vt = $("vid-3ds-top");
       if (vt) vt.classList.remove("active");
-      $("img-3ds-top").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top`;
+      // Load full panoramic 1008x240 top.png so D-Pad left/right genuinely SlowScrolls!
+      $("img-3ds-top").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top_pan`;
     }
+    if (window.apply3dsTopPan) window.apply3dsTopPan();
+    if (window.render3dsInteractiveGrid) window.render3dsInteractiveGrid();
 
     if (useBotLive) {
       const vb = $("vid-3ds-bot");
@@ -1563,6 +1573,239 @@
       update3dsPreviewImages();
       persistCurrent();
     };
+    // --- Interactive 3DS Hardware Shell Controls ---
+    const HW_APPS = [
+      { code: "3DS", name: "Anemone3DS", sub: "Theme Manager" },
+      { code: "FBI", name: "FBI Installer", sub: "Title Manager" },
+      { code: "HBL", name: "Homebrew", sub: "Launcher" },
+      { code: "NDS", name: "TWiLight++", sub: "DSi / NDS Mode" },
+      { code: "3HS", name: "hShop 3hs", sub: "Content Client" },
+      { code: "FTP", name: "ftpd Pro", sub: "Wireless FTP" },
+      { code: "FLD", name: "音乐与主题", sub: "Folder (4 items)", folder: true },
+    ];
+
+    function show3dsToast(msg) {
+      const el = $("hud-3ds-toast");
+      if (!el) return;
+      el.textContent = msg;
+      el.classList.add("show");
+      if (state.hwToastTimer) clearTimeout(state.hwToastTimer);
+      state.hwToastTimer = setTimeout(() => el.classList.remove("show"), 1400);
+    }
+
+    function gridShape() {
+      if (state.hwZoomLevel === 0) return { cols: 4, rows: 2, cls: "zoom-large", label: "2×4 大图标" };
+      if (state.hwZoomLevel === 2) return { cols: 6, rows: 4, cls: "zoom-small", label: "4×6 小图标" };
+      return { cols: 5, rows: 3, cls: "", label: "3×5 经典" };
+    }
+
+    window.apply3dsTopPan = function apply3dsTopPan() {
+      const img = $("img-3ds-top");
+      if (!img) return;
+      const pct = Math.max(0, Math.min(100, state.hwScrollPct));
+      img.style.objectPosition = `${pct}% 50%`;
+    };
+
+    function updateTopBannerOcclusion() {
+      const banner = $("hud-3ds-banner");
+      const card = $("hud-3ds-banner-card");
+      const icon = $("hud-3ds-banner-icon");
+      const title = $("hud-3ds-banner-title");
+      const sub = $("hud-3ds-banner-sub");
+      if (!banner || !card) return;
+
+      const app = HW_APPS[state.hwCursor];
+      let show = false;
+      let isFolder = false;
+      let item = app || HW_APPS[0];
+
+      if (state.hwBannerMode === 0) {
+        // Auto: shows Game/Folder Logo when cursor sits on occupied slot, hides cleanly on empty slot!
+        if (app) {
+          show = true;
+          isFolder = !!app.folder;
+        }
+      } else if (state.hwBannerMode === 1) {
+        show = true;
+        isFolder = false;
+        item = HW_APPS[0];
+      } else if (state.hwBannerMode === 2) {
+        show = true;
+        isFolder = true;
+        item = HW_APPS[6];
+      } else {
+        show = false;
+      }
+
+      banner.classList.toggle("visible", show);
+      card.classList.toggle("folder-mode", isFolder);
+      if (icon) icon.textContent = item.code;
+      if (title) title.textContent = item.name;
+      if (sub) sub.textContent = isFolder ? "文件夹悬浮遮挡 · 按 B/X 隐藏" : "3DS 应用悬浮 Logo 遮挡 · 按 B/X 隐藏";
+    }
+
+    window.render3dsInteractiveGrid = function render3dsInteractiveGrid() {
+      const grid = $("hud-3ds-icon-grid");
+      if (!grid) return;
+      const { cols, rows, cls } = gridShape();
+      const total = cols * rows;
+      state.hwCursor = Math.max(0, Math.min(total - 1, state.hwCursor));
+      grid.className = `hud-3ds-icon-grid ${cls}`.trim();
+      grid.innerHTML = "";
+      for (let i = 0; i < total; i++) {
+        const app = HW_APPS[i];
+        const slot = document.createElement("div");
+        slot.className = `hud-3ds-icon-slot${app ? " has-app" : ""}${i === state.hwCursor ? " cursor" : ""}`;
+        slot.textContent = app ? app.code : "";
+        slot.title = app ? `${app.name}（点击选中并预览上屏 Logo 遮挡）` : "空槽（点击隐藏上屏 Logo）";
+        slot.onclick = () => {
+          state.hwCursor = i;
+          state.hwBannerMode = 0;
+          const colIdx = i % cols;
+          state.hwScrollPct = cols > 1 ? Math.round((colIdx / (cols - 1)) * 100) : 50;
+          window.apply3dsTopPan();
+          window.render3dsInteractiveGrid();
+        };
+        grid.appendChild(slot);
+      }
+      updateTopBannerOcclusion();
+    };
+
+    function move3dsCursor(dx, dy) {
+      const { cols, rows } = gridShape();
+      let r = Math.floor(state.hwCursor / cols);
+      let c = state.hwCursor % cols;
+      c = Math.max(0, Math.min(cols - 1, c + dx));
+      r = Math.max(0, Math.min(rows - 1, r + dy));
+      state.hwCursor = r * cols + c;
+      if (dx !== 0) {
+        state.hwScrollPct = Math.max(0, Math.min(100, state.hwScrollPct + dx * 25));
+        window.apply3dsTopPan();
+        const img = $("img-3ds-top");
+        const isPan = img && img.naturalWidth > 420;
+        show3dsToast(isPan ? `SlowScroll 横滚 ${state.hwScrollPct}%` : "单屏静图（非 1008px 慢滚）· 光标已移动");
+      }
+      if (state.hwBannerMode !== 3) state.hwBannerMode = 0;
+      window.render3dsInteractiveGrid();
+    }
+
+    function stopAutoScroll() {
+      if (state.hwAutoScrollTimer) {
+        clearInterval(state.hwAutoScrollTimer);
+        state.hwAutoScrollTimer = null;
+      }
+    }
+
+    function toggleAutoScroll() {
+      if (state.hwAutoScrollTimer) {
+        stopAutoScroll();
+        show3dsToast("START：已停止自动慢滚");
+        return;
+      }
+      show3dsToast("START：SlowScroll 自动慢滚演示中");
+      state.hwAutoScrollTimer = setInterval(() => {
+        state.hwScrollPct += state.hwAutoScrollDir * 4;
+        if (state.hwScrollPct >= 100) { state.hwScrollPct = 100; state.hwAutoScrollDir = -1; }
+        if (state.hwScrollPct <= 0) { state.hwScrollPct = 0; state.hwAutoScrollDir = 1; }
+        window.apply3dsTopPan();
+      }, 90);
+    }
+
+    function cycleOwnedShells() {
+      const owned = Array.from(ownedShellSet());
+      const pool = owned.length ? owned : SHELL_3DS_PRESETS.map((x) => x.id);
+      const curIdx = pool.indexOf(state.shellId);
+      const nextId = pool[(curIdx + 1) % pool.length];
+      apply3dsShellTheme(nextId, true);
+      render3dsShellDropdown();
+      const preset = SHELL_3DS_PRESETS.find((x) => x.id === nextId);
+      show3dsToast(`SELECT：${preset ? preset.name : nextId}`);
+    }
+
+    if ($("hw-left")) $("hw-left").onclick = () => { stopAutoScroll(); move3dsCursor(-1, 0); };
+    if ($("hw-right")) $("hw-right").onclick = () => { stopAutoScroll(); move3dsCursor(1, 0); };
+    if ($("hw-up")) $("hw-up").onclick = () => move3dsCursor(0, -1);
+    if ($("hw-down")) $("hw-down").onclick = () => move3dsCursor(0, 1);
+
+    if ($("hw-cpad")) {
+      $("hw-cpad").onclick = (e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const rx = (e.clientX - rect.left) / rect.width - 0.5;
+        const ry = (e.clientY - rect.top) / rect.height - 0.5;
+        const dx = Math.abs(rx) >= Math.abs(ry) ? (rx >= 0 ? 1 : -1) : 0;
+        const dy = Math.abs(ry) > Math.abs(rx) ? (ry >= 0 ? 1 : -1) : 0;
+        e.currentTarget.style.transform = `translate(${dx * 4}px, ${dy * 4}px)`;
+        setTimeout(() => { e.currentTarget.style.transform = ""; }, 150);
+        stopAutoScroll();
+        move3dsCursor(dx, dy);
+      };
+    }
+
+    if ($("hw-x")) {
+      $("hw-x").onclick = () => {
+        state.hwBannerMode = (state.hwBannerMode + 1) % 4;
+        const labels = ["自动（按图标槽）", "强制显示游戏 Logo", "强制显示文件夹 Logo", "隐藏上屏 Logo"];
+        updateTopBannerOcclusion();
+        show3dsToast(`X：上屏遮挡 → ${labels[state.hwBannerMode]}`);
+      };
+    }
+    if ($("hw-y")) {
+      $("hw-y").onclick = () => {
+        state.hwZoomLevel = (state.hwZoomLevel + 1) % 3;
+        window.render3dsInteractiveGrid();
+        show3dsToast(`Y：图标缩放 → ${gridShape().label}`);
+      };
+    }
+    if ($("hw-a")) {
+      $("hw-a").onclick = () => {
+        const pill = $("hud-3ds-open-pill");
+        if (pill) {
+          pill.classList.add("flash");
+          setTimeout(() => pill.classList.remove("flash"), 280);
+        }
+        const app = HW_APPS[state.hwCursor];
+        show3dsToast(app ? `A：打开「${app.name}」` : "A：当前为空槽");
+      };
+    }
+    if ($("hw-b")) {
+      $("hw-b").onclick = () => {
+        stopAutoScroll();
+        state.hwBannerMode = 3;
+        state.hwScrollPct = 0;
+        const { cols, rows } = gridShape();
+        state.hwCursor = Math.min(cols * rows - 1, Math.max(HW_APPS.length, cols * rows - 1));
+        window.apply3dsTopPan();
+        window.render3dsInteractiveGrid();
+        show3dsToast("B：已切空槽隐藏 Logo 并回中");
+      };
+    }
+    if ($("hw-cstick")) {
+      $("hw-cstick").onclick = () => {
+        const topScr = document.querySelector(".n3ds-screen-top");
+        if (topScr) {
+          const on = topScr.classList.toggle("parallax-shift");
+          show3dsToast(on ? "C摇杆：3D 视差偏移 ON" : "C摇杆：3D 视差偏移 OFF");
+        }
+      };
+    }
+    if ($("hw-home")) {
+      $("hw-home").onclick = () => {
+        const chk = $("chk-3ds-hud");
+        if (chk) {
+          chk.checked = !chk.checked;
+          apply3dsFilterClasses();
+          savePrefsToDisk({ show_hud_3ds: chk.checked });
+          show3dsToast(chk.checked ? "HOME：实机 HUD 遮罩 ON" : "HOME：实机 HUD 遮罩 OFF");
+        }
+      };
+    }
+    if ($("hw-start-side")) $("hw-start-side").onclick = toggleAutoScroll;
+    if ($("hw-start-foot")) $("hw-start-foot").onclick = toggleAutoScroll;
+    if ($("hw-select-side")) $("hw-select-side").onclick = cycleOwnedShells;
+    if ($("hw-select-foot")) $("hw-select-foot").onclick = cycleOwnedShells;
+
+    window.render3dsInteractiveGrid();
+
     $("sel-3ds-shell").onchange = (e) => apply3dsShellTheme(e.target.value, true);
     $("sel-3ds-panel-filter").onchange = () => {
       apply3dsFilterClasses();
