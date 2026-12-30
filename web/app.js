@@ -14,7 +14,7 @@
     live3dsTop: false,
     live3dsBot: false,
     shellId: localStorage.getItem("hts_3ds_shell") || "n3dsll_pearl_white",
-    hwCursor: 0,           // active slot index on 3DS bottom icon grid
+    hwCursor: 1,           // default on Nintendo 3DS Camera so top-screen floating 3D logo is immediately visible
     hwScrollPct: 0,        // 0..100 horizontal pan for SlowScroll top panorama
     hwBannerMode: 0,       // 0=auto(follows cursor occupied/empty), 1=force Game Logo, 2=force Folder Logo, 3=force Hide
     hwZoomLevel: 1,        // 0=large(4x2), 1=classic(5x3), 2=small(6x4)
@@ -1573,15 +1573,51 @@
       update3dsPreviewImages();
       persistCurrent();
     };
-    // --- Interactive 3DS Hardware Shell Controls ---
+    // --- Interactive 3DS Hardware Shell Controls (Official Stock Built-in Apps) ---
     const HW_APPS = [
-      { code: "3DS", name: "Anemone3DS", sub: "Theme Manager" },
-      { code: "FBI", name: "FBI Installer", sub: "Title Manager" },
-      { code: "HBL", name: "Homebrew", sub: "Launcher" },
-      { code: "NDS", name: "TWiLight++", sub: "DSi / NDS Mode" },
-      { code: "3HS", name: "hShop 3hs", sub: "Content Client" },
-      { code: "FTP", name: "ftpd Pro", sub: "Wireless FTP" },
-      { code: "FLD", name: "音乐与主题", sub: "Folder (4 items)", folder: true },
+      {
+        name: "游戏卡带",
+        bg: "linear-gradient(145deg, #f3f6fb, #cad3e2)",
+        fg: "#4d5a72",
+        svg: `<svg viewBox="0 0 24 24" fill="none"><path d="M5 4h11l3 3v12a1.5 1.5 0 0 1-1.5 1.5H5.5A1.5 1.5 0 0 1 4 19V5.5A1.5 1.5 0 0 1 5 4Z" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="1.8"/><rect x="7" y="8" width="10" height="7" rx="1.2" fill="currentColor" opacity="0.82"/><path d="M9 17.5h6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+      },
+      {
+        name: "Nintendo 3DS Camera",
+        bg: "linear-gradient(145deg, #ff70a8, #dd387b)",
+        fg: "#ffffff",
+        svg: `<svg viewBox="0 0 24 24" fill="none"><path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.2-1.8h5.2l1.2 1.8H18a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8Z" fill="currentColor" opacity="0.92"/><circle cx="9.2" cy="12.5" r="2.3" fill="#dd387b"/><circle cx="14.8" cy="12.5" r="2.3" fill="#dd387b"/><circle cx="9.2" cy="12.5" r="1.1" fill="#fff"/><circle cx="14.8" cy="12.5" r="1.1" fill="#fff"/></svg>`,
+      },
+      {
+        name: "Nintendo 3DS Sound",
+        bg: "linear-gradient(145deg, #ffc845, #f08d16)",
+        fg: "#ffffff",
+        svg: `<svg viewBox="0 0 24 24" fill="none"><path d="M10 17.5a2.6 2.6 0 1 1-2.6-2.6c.4 0 .8.1 1.1.2V7.2l8.5-1.7v8.8a2.6 2.6 0 1 1-2.6-2.6c.4 0 .8.1 1.1.2V8.2l-5.5 1.1v8.2Z" fill="currentColor"/></svg>`,
+      },
+      {
+        name: "Mii 工作室",
+        bg: "linear-gradient(145deg, #8ce05a, #49ae34)",
+        fg: "#ffffff",
+        svg: `<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8.2" r="3.8" fill="currentColor"/><path d="M5.5 19.2c.4-3.7 3-5.8 6.5-5.8s6.1 2.1 6.5 5.8H5.5Z" fill="currentColor"/><circle cx="10.7" cy="8" r="0.65" fill="#49ae34"/><circle cx="13.3" cy="8" r="0.65" fill="#49ae34"/><path d="M10.7 9.8c.7.6 1.9.6 2.6 0" stroke="#49ae34" stroke-width="1" stroke-linecap="round"/></svg>`,
+      },
+      {
+        name: "Nintendo eShop",
+        bg: "linear-gradient(145deg, #ffa63b, #f26c13)",
+        fg: "#ffffff",
+        svg: `<svg viewBox="0 0 24 24" fill="none"><path d="M6.2 9.2h11.6l.9 9.3a1.5 1.5 0 0 1-1.5 1.6H6.8a1.5 1.5 0 0 1-1.5-1.6l.9-9.3Z" fill="currentColor"/><path d="M9 9.2V7.4a3 3 0 0 1 6 0v1.8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="9.6" cy="12" r="0.9" fill="#f26c13"/><circle cx="14.4" cy="12" r="0.9" fill="#f26c13"/></svg>`,
+      },
+      {
+        name: "本体设置",
+        bg: "linear-gradient(145deg, #6ab4f7, #3778c8)",
+        fg: "#ffffff",
+        svg: `<svg viewBox="0 0 24 24" fill="none"><path d="M14.7 6.3a4.3 4.3 0 0 0-5.4 5.4l-4.2 4.2a1.7 1.7 0 0 0 2.4 2.4l4.2-4.2a4.3 4.3 0 0 0 5.4-5.4l-2.3 2.3-2.4-2.4 2.3-2.3Z" fill="currentColor"/></svg>`,
+      },
+      {
+        name: "文件夹",
+        bg: "linear-gradient(145deg, #ffe270, #e6aa20)",
+        fg: "#ffffff",
+        folder: true,
+        svg: `<svg viewBox="0 0 24 24" fill="none"><path d="M3.5 7.2A1.7 1.7 0 0 1 5.2 5.5h4.3l1.7 2h7.6a1.7 1.7 0 0 1 1.7 1.7v8.1a1.7 1.7 0 0 1-1.7 1.7H5.2a1.7 1.7 0 0 1-1.7-1.7V7.2Z" fill="currentColor"/><path d="M6.5 11h11" stroke="#e6aa20" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+      },
     ];
 
     function show3dsToast(msg) {
@@ -1620,7 +1656,7 @@
       let item = app || HW_APPS[0];
 
       if (state.hwBannerMode === 0) {
-        // Auto: shows Game/Folder Logo when cursor sits on occupied slot, hides cleanly on empty slot!
+        // Auto: floats official 3D app/folder logo when cursor sits on occupied slot, hides on empty slot!
         if (app) {
           show = true;
           isFolder = !!app.folder;
@@ -1628,20 +1664,23 @@
       } else if (state.hwBannerMode === 1) {
         show = true;
         isFolder = false;
-        item = HW_APPS[0];
+        item = HW_APPS[1]; // Nintendo 3DS Camera
       } else if (state.hwBannerMode === 2) {
         show = true;
         isFolder = true;
-        item = HW_APPS[6];
+        item = HW_APPS[HW_APPS.length - 1]; // Folder
       } else {
         show = false;
       }
 
       banner.classList.toggle("visible", show);
       card.classList.toggle("folder-mode", isFolder);
-      if (icon) icon.textContent = item.code;
+      if (icon) {
+        icon.style.setProperty("--banner-bg", item.bg);
+        icon.style.color = item.fg || "#fff";
+        icon.innerHTML = item.svg;
+      }
       if (title) title.textContent = item.name;
-      if (sub) sub.textContent = isFolder ? "文件夹悬浮遮挡 · 按 B/X 隐藏" : "3DS 应用悬浮 Logo 遮挡 · 按 B/X 隐藏";
     }
 
     window.render3dsInteractiveGrid = function render3dsInteractiveGrid() {
@@ -1656,8 +1695,12 @@
         const app = HW_APPS[i];
         const slot = document.createElement("div");
         slot.className = `hud-3ds-icon-slot${app ? " has-app" : ""}${i === state.hwCursor ? " cursor" : ""}`;
-        slot.textContent = app ? app.code : "";
-        slot.title = app ? `${app.name}（点击选中并预览上屏 Logo 遮挡）` : "空槽（点击隐藏上屏 Logo）";
+        if (app) {
+          slot.style.setProperty("--tile-bg", app.bg);
+          slot.style.color = app.fg || "#fff";
+          slot.innerHTML = app.svg;
+        }
+        slot.title = app ? `${app.name}（点击选中并在上屏飘动 3D Logo）` : "空槽（点击隐藏上屏 Logo）";
         slot.onclick = () => {
           state.hwCursor = i;
           state.hwBannerMode = 0;

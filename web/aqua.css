@@ -902,67 +902,89 @@ html, body {
 .n3ds-screen-top.parallax-shift img {
   transform: scale(1.045) translateX(-4px);
 }
-/* Floating 3DS Top-Screen Game Banner / App Logo Occlusion Simulator */
+/* Floating 3DS Top-Screen 3D App Logo Occlusion Simulator */
 .hud-3ds-banner {
   position: absolute;
-  inset: 22px 0 0 0;
+  inset: 18px 0 0 0;
   display: none;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   pointer-events: none;
   z-index: 6;
+  perspective: 420px;
 }
 .hud-3ds-banner.visible {
   display: flex;
 }
 .hud-3ds-banner-card {
-  width: 146px;
-  padding: 9px 12px 7px;
-  border-radius: 12px;
-  background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(226,238,255,0.88) 100%);
-  border: 2px solid rgba(56, 168, 255, 0.88);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.48), inset 0 1px 0 #fff;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 5px;
-  animation: bannerFloat 2.6s ease-in-out infinite;
-}
-.hud-3ds-banner-card.folder-mode {
-  width: 112px;
-  border-color: rgba(255, 198, 72, 0.92);
-  background: linear-gradient(180deg, rgba(255,248,224,0.94), rgba(255,222,138,0.90));
+  transform-style: preserve-3d;
+  animation: bannerFloat3D 3.4s ease-in-out infinite;
+  filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.48));
 }
 .hud-3ds-banner-icon {
-  width: 44px;
-  height: 44px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #56c2ff, #ff7bc4);
-  border: 1.5px solid rgba(255,255,255,0.95);
-  box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
+  background: var(--banner-bg, linear-gradient(145deg, #5ec4ff, #2d7be8));
+  border: 2.5px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.65),
+    inset 0 -5px 8px rgba(0, 0, 0, 0.22),
+    0 2px 0 rgba(0, 0, 0, 0.24);
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
-  font-weight: 800;
-  font-size: 13px;
-  letter-spacing: 0.04em;
+  position: relative;
+  overflow: hidden;
+}
+.hud-3ds-banner-icon::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -10%;
+  width: 120%;
+  height: 46%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.52), rgba(255,255,255,0.06));
+  border-radius: 0 0 50% 50%;
+  pointer-events: none;
+}
+.hud-3ds-banner-icon svg {
+  width: 40px;
+  height: 40px;
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 1.5px 2px rgba(0, 0, 0, 0.28));
+}
+.hud-3ds-banner-card.folder-mode .hud-3ds-banner-icon {
+  width: 74px;
+  height: 58px;
+  border-radius: 12px 14px 12px 12px;
 }
 .hud-3ds-banner-title {
-  font-size: 9.5px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(180, 198, 224, 0.9);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+  font-size: 9px;
   font-weight: 700;
-  color: #162a48;
+  color: #1c2c44;
   text-align: center;
   white-space: nowrap;
+  letter-spacing: 0.01em;
 }
 .hud-3ds-banner-sub {
-  font-size: 7.5px;
-  color: #4f6788;
+  display: none;
 }
-@keyframes bannerFloat {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-4px); }
+@keyframes bannerFloat3D {
+  0%, 100% { transform: translateY(2px) rotateY(-12deg) rotateX(4deg); }
+  50% { transform: translateY(-6px) rotateY(12deg) rotateX(-3deg); }
 }
 .hud-3ds-toast {
   position: absolute;
@@ -1720,8 +1742,28 @@ html, body {
   transition: transform 0.1s, border-color 0.12s, box-shadow 0.12s;
 }
 .hud-3ds-icon-slot.has-app {
-  background: linear-gradient(135deg, rgba(64,176,255,0.58), rgba(255,112,188,0.52));
-  border-color: rgba(255,255,255,0.72);
+  background: var(--tile-bg, linear-gradient(145deg, rgba(255,255,255,0.88), rgba(220,230,245,0.86)));
+  border: 1.5px solid rgba(255,255,255,0.92);
+  box-shadow: 0 1.5px 4px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.65);
+  position: relative;
+  overflow: hidden;
+}
+.hud-3ds-icon-slot.has-app::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44%;
+  background: linear-gradient(180deg, rgba(255,255,255,0.42), rgba(255,255,255,0));
+  pointer-events: none;
+}
+.hud-3ds-icon-slot svg {
+  width: 66%;
+  height: 66%;
+  position: relative;
+  z-index: 1;
+  filter: drop-shadow(0 1px 1px rgba(0,0,0,0.22));
 }
 .hud-3ds-icon-slot.cursor {
   border: 2px solid #56f8e2;
