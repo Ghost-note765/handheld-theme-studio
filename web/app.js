@@ -243,6 +243,7 @@
     $("chk-3ds-top-sub").checked = !!c3.top_crop_subtitle;
     $("chk-3ds-bot-sub").checked = !!c3.bottom_crop_subtitle;
     $("chk-3ds-bgm").checked = c3.bgm_enabled !== false;
+    $("chk-3ds-reuse-bgm").checked = c3.reuse_existing_bgm !== false;
     $("sld-3ds-bgm-max").value = c3.bgm_max_sec || 170;
     $("lbl-3ds-bgm-max").textContent = `${c3.bgm_max_sec || 170}s`;
     $("sld-3ds-bgm-gain").value = c3.bgm_gain_db ?? -1.5;
@@ -255,6 +256,7 @@
     // Tab 3: PSV Studio
     const cp = p.theme_psv || {};
     $("chk-psv-enabled").checked = cp.enabled !== false;
+    $("chk-psv-reuse-bgm").checked = cp.reuse_existing_bgm !== false;
     $("inp-psv-tid").value = cp.theme_id || `${p.id}_vta`;
     $("sel-psv-res").value = cp.resolution || "480x272";
     $("sel-psv-fps").value = String(cp.fps || 6);
@@ -689,10 +691,12 @@
     p.theme_3ds.top_crop_subtitle = $("chk-3ds-top-sub").checked;
     p.theme_3ds.bottom_crop_subtitle = $("chk-3ds-bot-sub").checked;
     p.theme_3ds.bgm_enabled = $("chk-3ds-bgm").checked;
+    p.theme_3ds.reuse_existing_bgm = $("chk-3ds-reuse-bgm").checked;
     p.theme_3ds.bgm_max_sec = Number($("sld-3ds-bgm-max").value || 170);
     p.theme_3ds.bgm_gain_db = Number($("sld-3ds-bgm-gain").value || -1.5);
 
     p.theme_psv.enabled = $("chk-psv-enabled").checked;
+    p.theme_psv.reuse_existing_bgm = $("chk-psv-reuse-bgm").checked;
     p.theme_psv.theme_id = $("inp-psv-tid").value.trim() || `${p.id}_vta`;
     p.theme_psv.resolution = $("sel-psv-res").value;
     p.theme_psv.fps = Number($("sel-psv-fps").value || 6);
@@ -792,21 +796,24 @@
       try {
         const data = await api(`/api/jobs/${encodeURIComponent(jobId)}`);
         const j = data.job;
+        const elapsed = Math.max(0, Math.round((j.finished_at || Date.now() / 1000) - (j.started_at || Date.now() / 1000)));
         bar.style.width = `${Math.max(8, j.progress || 0)}%`;
         $("job-console").textContent = (j.logs || []).join("\n");
         $("job-console").scrollTop = $("job-console").scrollHeight;
-        if (j.status !== "running") {
+        if (j.status === "running") {
+          pill.textContent = `执行中 ${elapsed}s…`;
+        } else {
           clearInterval(state.jobPollTimer);
           state.jobPollTimer = null;
           bar.classList.remove("barber");
           if (j.status === "done") {
             pill.className = "pill-tag ok";
-            pill.textContent = "完成";
-            setStatus(`任务 ${j.kind} 已完成`);
+            pill.textContent = `完成 (${elapsed}s)`;
+            setStatus(`任务 ${j.kind} 已完成（耗时 ${elapsed}s）`);
             if (onDone) await onDone(j);
           } else {
             pill.className = "pill-tag err";
-            pill.textContent = "失败";
+            pill.textContent = `失败 (${elapsed}s)`;
             bar.classList.add("danger");
             setStatus(`任务失败: ${j.error}`);
           }
@@ -995,6 +1002,14 @@
 
     $("tb-new").onclick = openNewThemeSheet;
     $("btn-drawer-new").onclick = openNewThemeSheet;
+    $("btn-drawer-validate-all").onclick = async () => {
+      switchTab("fleet");
+      setStatus("正在并行安检全部主题…");
+      const res = await api("/api/validate-all", { method: "POST", body: "{}" });
+      watchJob(res.job_id, async () => {
+        await refreshProjects(state.currentId);
+      });
+    };
     $("btn-menu-new").onclick = openNewThemeSheet;
 
     const doImport = async () => {

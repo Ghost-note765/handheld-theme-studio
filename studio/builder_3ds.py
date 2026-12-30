@@ -3,6 +3,7 @@ kame-tools packaging, and mandatory non-bypassable safety validation.
 """
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 import tempfile
@@ -18,6 +19,7 @@ from .config import (
     BCSTM_DEFAULT_SAMPLE_RATE,
     BCSTM_HARD_MAX_BYTES,
     BCSTM_MAX_SAFE_DURATION_SEC,
+    CACHE_DIR,
     resolve_tools,
     subproc_kwargs,
 )
@@ -422,19 +424,60 @@ def build_3ds_theme(
     _make_anemone_preview(top_400_prev, bot_320, accent_rgb, dark_rgb).save(prev_path, "PNG")
     _make_hinge_mockup(top_400_prev, bot_320, accent_rgb, hinge_gap).save(mock_path, "PNG")
 
-    # Audio BCSTM
+    # Audio BCSTM (with fast content-addressed cache & safe reuse from previous verified ZIP)
     include_bgm = bool(cfg.get("bgm_enabled", True))
+    reuse_bgm = bool(cfg.get("reuse_existing_bgm", True))
     audio_src = Path(src.get("audio_path") or src.get("video_path") or "")
     bcstm_path = bdir / "bgm.bcstm"
-    if include_bgm and audio_src.is_file():
-        encode_safe_stereo_bcstm(
-            audio_src,
-            bcstm_path,
-            start_sec=float(cfg.get("bgm_start_sec", 0.0)),
-            max_sec=float(cfg.get("bgm_max_sec", BCSTM_MAX_SAFE_DURATION_SEC)),
-            gain_db=float(cfg.get("bgm_gain_db", -1.5)),
-            log_cb=_log,
-        )
+    if include_bgm:
+        start_s = float(cfg.get("bgm_start_sec", 0.0))
+        max_s = float(cfg.get("bgm_max_sec", BCSTM_MAX_SAFE_DURATION_SEC))
+        gain_db = float(cfg.get("bgm_gain_db", -1.5))
+        reused = False
+        cache_bcstm = None
+        if audio_src.is_file():
+            sig_raw = f"{audio_src.resolve()}|{audio_src.stat().st_size}|{audio_src.stat().st_mtime_ns}|{start_s:.2f}|{max_s:.2f}|{gain_db:.2f}"
+            sig_hash = hashlib.sha256(sig_raw.encode("utf-8")).hexdigest()[:20]
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            cache_bcstm = CACHE_DIR / f"bcstm_{sig_hash}.bcstm"
+            if reuse_bgm and cache_bcstm.is_file():
+                shutil.copy2(cache_bcstm, bcstm_path)
+                _log(f"Reused cached stereo bgm.bcstm ({bcstm_path.stat().st_size/1024/1024:.2f} MB).")
+                reused = True
+
+        if not reused and reuse_bgm:
+            prev_zip_str = (proj.get("build") or {}).get("zip_3ds_path") or ""
+            prev_zip = Path(prev_zip_str) if prev_zip_str else None
+            if prev_zip and prev_zip.is_file():
+                try:
+                    with zipfile.ZipFile(prev_zip, "r") as zf:
+                        if "bgm.bcstm" in zf.namelist():
+                            bcstm_path.write_bytes(zf.read("bgm.bcstm"))
+                            vchk = validate_3ds_bcstm(bcstm_path, run_decode_test=False)
+                            if vchk["passed"]:
+                                if cache_bcstm is not None and not cache_bcstm.exists():
+                                    shutil.copy2(bcstm_path, cache_bcstm)
+                                _log(f"Reused verified stereo bgm.bcstm from {prev_zip.name} ({bcstm_path.stat().st_size/1024/1024:.2f} MB).")
+                                reused = True
+                except Exception:
+                    pass
+
+        if not reused:
+            if audio_src.is_file():
+                encode_safe_stereo_bcstm(
+                    audio_src,
+                    bcstm_path,
+                    start_sec=start_s,
+                    max_sec=max_s,
+                    gain_db=gain_db,
+                    log_cb=_log,
+                )
+                if cache_bcstm is not None:
+                    shutil.copy2(bcstm_path, cache_bcstm)
+            else:
+                include_bgm = False
+                if bcstm_path.exists():
+                    bcstm_path.unlink()
     else:
         include_bgm = False
         if bcstm_path.exists():

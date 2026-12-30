@@ -455,6 +455,44 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_json(res)
                 return
 
+            if path == "/api/validate-all":
+                def _do_validate_all(log_cb, prog_cb):
+                    import concurrent.futures
+
+                    projs = list_projects()
+                    total = max(1, len(projs))
+                    done_cnt = 0
+                    passed_3ds = 0
+                    passed_psv = 0
+
+                    def _check_one(p):
+                        pid = p["id"]
+                        z3 = p["build"].get("zip_3ds_path")
+                        dp = p["build"].get("dir_psv_path")
+                        v3 = validate_3ds_zip(z3, require_bgm=bool(p["theme_3ds"].get("bgm_enabled", True))) if (z3 and Path(z3).is_file()) else None
+                        vp = validate_psv_theme(dp) if (dp and Path(dp).is_dir()) else None
+                        p["build"]["validation_3ds"] = v3
+                        p["build"]["validation_psv"] = vp
+                        save_project(p)
+                        return pid, v3, vp
+
+                    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+                        for pid, v3, vp in ex.map(_check_one, projs):
+                            done_cnt += 1
+                            s3 = "OK" if (v3 and v3["passed"]) else ("FAIL" if v3 else "-")
+                            sp = "OK" if (vp and vp["passed"]) else ("FAIL" if vp else "-")
+                            if s3 == "OK":
+                                passed_3ds += 1
+                            if sp == "OK":
+                                passed_psv += 1
+                            log_cb(f"[{done_cnt:02d}/{total}] {pid:22s} | 3DS={s3}  PSV={sp}")
+                            prog_cb(int((done_cnt / total) * 100))
+                    return {"total": len(projs), "passed_3ds": passed_3ds, "passed_psv": passed_psv}
+
+                jid = start_job("validate_all", "all", _do_validate_all)
+                self._send_json({"job_id": jid}, 202)
+                return
+
             if path == "/api/consoles":
                 consoles = body.get("consoles")
                 if not isinstance(consoles, list):

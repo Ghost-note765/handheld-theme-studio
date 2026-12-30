@@ -33,7 +33,10 @@
       <aside class="aqua-drawer" id="aqua-drawer">
         <div class="drawer-header">
           <span class="drawer-title">主题库 (<span id="drawer-count">0</span>)</span>
-          <button class="aqua-btn aqua-btn-small" id="btn-drawer-new">+ 新建</button>
+          <div style="display:flex; gap:4px;">
+            <button class="aqua-btn aqua-btn-small" id="btn-drawer-validate-all" title="并行安检全部主题">全检</button>
+            <button class="aqua-btn aqua-btn-small" id="btn-drawer-new">+ 新建</button>
+          </div>
         </div>
         <input type="text" class="aqua-input" id="drawer-search" placeholder="筛选主题名 / ID…" />
         <div class="drawer-list" id="drawer-list"></div>
@@ -303,9 +306,10 @@
                 <div class="aqua-group">
                   <div class="aqua-group-title">
                     <span>严格立体声 BCSTM 音频预算（严禁单声道死机）</span>
-                    <label style="font-weight:400; font-size:11.5px; display:flex; align-items:center; gap:4px;">
-                      <input type="checkbox" id="chk-3ds-bgm" checked /> 含 BGM
-                    </label>
+                    <div style="display:flex; gap:10px; font-weight:400; font-size:11.5px;">
+                      <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="chk-3ds-reuse-bgm" checked /> 复用已有 BGM</label>
+                      <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="chk-3ds-bgm" checked /> 含 BGM</label>
+                    </div>
                   </div>
                   <div class="form-row">
                     <label>截断时长上限：</label>
@@ -346,9 +350,10 @@
             <div class="aqua-group">
               <div class="aqua-group-title">
                 <span>PS Vita 动态壁纸参数 &amp; 流畅度预算（vtatheme.suprx）</span>
-                <label style="font-weight:400; font-size:11.5px; display:flex; align-items:center; gap:4px;">
-                  <input type="checkbox" id="chk-psv-enabled" checked /> 启用 PSV 构建
-                </label>
+                <div style="display:flex; gap:12px; font-weight:400; font-size:11.5px;">
+                  <label style="display:flex; align-items:center; gap:4px;" title="调画面或调页序时直接复用已编码的 bgm.at9，4 秒极速重编"><input type="checkbox" id="chk-psv-reuse-bgm" checked /> 复用已有 AT9（秒编）</label>
+                  <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="chk-psv-enabled" checked /> 启用 PSV 构建</label>
+                </div>
               </div>
               <div class="aqua-grid-equal">
                 <div>
@@ -495,6 +500,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.5"></script>
+  <script src="/app.js?v=1.0.6"></script>
 </body>
 </html>

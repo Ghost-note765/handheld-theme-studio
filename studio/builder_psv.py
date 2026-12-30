@@ -4,6 +4,7 @@ and mandatory pre-flight safety validation.
 """
 from __future__ import annotations
 
+import hashlib
 import shutil
 import struct
 import subprocess
@@ -17,7 +18,7 @@ from xml.sax.saxutils import escape as xml_escape
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
-from .config import PSV_BASE_ICONS_DIR, resolve_tools, subproc_kwargs
+from .config import AT9_HARD_MAX_BYTES, CACHE_DIR, PSV_BASE_ICONS_DIR, resolve_tools, subproc_kwargs
 from .media import extract_clip_rgba, extract_frame, prepare_stereo_wav
 from .models import project_dir, save_project
 from .validator import validate_psv_theme
@@ -338,18 +339,52 @@ def build_psv_theme(
     to_index8_png(ImageOps.fit(first_still, (226, 128), method=Image.Resampling.LANCZOS), out_dir / "preview_thumbnail.png")
 
     include_bgm = bool(cfg.get("bgm_enabled", True))
+    reuse_bgm = bool(cfg.get("reuse_existing_bgm", True))
     audio_src = Path(src.get("audio_path") or src.get("video_path") or "")
-    if include_bgm and audio_src.is_file():
+    at9_out = out_dir / "bgm.at9"
+    if include_bgm:
         gain_db = float(cfg.get("bgm_gain_db", -6.0))
         max_sec = cfg.get("bgm_max_sec")
-        sig = f"{audio_src.resolve()}|{audio_src.stat().st_mtime_ns}|{gain_db:.2f}|{max_sec}"
-        sig_file = out_dir / ".bgm_at9.sig"
-        at9_out = out_dir / "bgm.at9"
-        if at9_out.is_file() and sig_file.is_file() and sig_file.read_text(encoding="utf-8") == sig:
-            _log("Reusing cached bgm.at9 (source audio & gain unchanged).")
-        else:
-            encode_psv_at9(audio_src, at9_out, gain_db=gain_db, max_sec=float(max_sec) if max_sec else None, log_cb=_log)
-            sig_file.write_text(sig, encoding="utf-8")
+        reused = False
+
+        # 1. Fast reuse from global content-addressed AT9 cache
+        cache_at9 = None
+        if audio_src.is_file():
+            sig_raw = f"{audio_src.resolve()}|{audio_src.stat().st_size}|{audio_src.stat().st_mtime_ns}|{gain_db:.2f}|{max_sec}"
+            sig_hash = hashlib.sha256(sig_raw.encode("utf-8")).hexdigest()[:20]
+            CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            cache_at9 = CACHE_DIR / f"at9_{sig_hash}.at9"
+            if reuse_bgm and cache_at9.is_file() and cache_at9.stat().st_size <= AT9_HARD_MAX_BYTES:
+                shutil.copy2(cache_at9, at9_out)
+                _log(f"Reused cached bgm.at9 ({at9_out.stat().st_size/1024/1024:.2f} MB) — skipped 2-min AT9 re-encode!")
+                reused = True
+
+        # 2. Reuse already-built valid bgm.at9 from current or previously imported PSV theme folder
+        if not reused and reuse_bgm:
+            prev_dir_str = (proj.get("build") or {}).get("dir_psv_path") or ""
+            candidates = [at9_out]
+            if prev_dir_str:
+                candidates.append(Path(prev_dir_str) / "bgm.at9")
+            for cand in candidates:
+                if cand.is_file() and 4096 < cand.stat().st_size <= AT9_HARD_MAX_BYTES:
+                    hd = cand.read_bytes()[:12]
+                    if hd[:4] == b"RIFF" and hd[8:12] == b"WAVE":
+                        if cand.resolve() != at9_out.resolve():
+                            shutil.copy2(cand, at9_out)
+                        if cache_at9 is not None and not cache_at9.exists():
+                            shutil.copy2(at9_out, cache_at9)
+                        _log(f"Reused verified existing bgm.at9 from {cand.parent.name} ({at9_out.stat().st_size/1024/1024:.2f} MB)!")
+                        reused = True
+                        break
+
+        # 3. Fresh encode only when truly needed
+        if not reused:
+            if audio_src.is_file():
+                encode_psv_at9(audio_src, at9_out, gain_db=gain_db, max_sec=float(max_sec) if max_sec else None, log_cb=_log)
+                if cache_at9 is not None:
+                    shutil.copy2(at9_out, cache_at9)
+            else:
+                include_bgm = False
     else:
         include_bgm = False
 
