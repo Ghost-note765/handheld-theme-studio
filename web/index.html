@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.8" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.10" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -231,6 +231,7 @@
                       <div class="n3ds-bezel-top">
                         <div class="n3ds-screen-top">
                           <img id="img-3ds-top" alt="3DS Top Screen" />
+                          <video id="vid-3ds-top" class="scrub-video" muted playsinline preload="metadata"></video>
                           <div class="lcd-pixel-grid"></div>
                           <div class="hud-3ds-top">
                             <div class="hud-3ds-topbar"><span>INTERNET</span><span>12/30 (Wed) 23:12  ▮▮▮▮</span></div>
@@ -249,12 +250,13 @@
                   <div class="n3ds-deck">
                     <div class="n3ds-deck-main">
                       <div class="n3ds-ctrl-col">
-                        <div class="n3ds-cpad"></div>
+                        <div class="n3ds-cpad-well"><div class="n3ds-cpad"></div></div>
                         <div class="n3ds-dpad"></div>
                       </div>
                       <div class="n3ds-bezel-bot">
                         <div class="n3ds-screen-bot">
                           <img id="img-3ds-bot" alt="3DS Bottom Screen" />
+                          <video id="vid-3ds-bot" class="scrub-video" muted playsinline preload="metadata"></video>
                           <div class="lcd-pixel-grid"></div>
                           <div class="hud-3ds-bot">
                             <div class="hud-3ds-bot-topbar"><span></span><span></span><span></span><span></span><span></span></div>
@@ -271,7 +273,7 @@
                           <div class="n3ds-subtitle-mask" id="mask-3ds-bot-sub" style="display:none;">已裁去底部 16% 字幕带</div>
                         </div>
                       </div>
-                      <div class="n3ds-ctrl-col">
+                      <div class="n3ds-ctrl-col n3ds-ctrl-right">
                         <div class="n3ds-cstick"></div>
                         <div class="n3ds-abxy">
                           <span class="btn-x"></span>
@@ -279,12 +281,16 @@
                           <span class="btn-a"></span>
                           <span class="btn-b"></span>
                         </div>
+                        <div class="n3ds-side-ss">
+                          <div class="n3ds-side-dot-row"><span class="n3ds-side-dot"></span><span>START</span></div>
+                          <div class="n3ds-side-dot-row"><span class="n3ds-side-dot"></span><span>SELECT</span></div>
+                        </div>
                       </div>
                     </div>
                     <div class="n3ds-deck-foot">
-                      <span class="n3ds-pill-key">SELECT</span>
+                      <span class="n3ds-pill-key n3ds-foot-ss">SELECT</span>
                       <span class="n3ds-pill-key">HOME</span>
-                      <span class="n3ds-pill-key">START</span>
+                      <span class="n3ds-pill-key n3ds-foot-ss">START</span>
                     </div>
                   </div>
                 </div>
@@ -544,6 +550,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.9"></script>
+  <script src="/app.js?v=1.0.10"></script>
 </body>
 </html>

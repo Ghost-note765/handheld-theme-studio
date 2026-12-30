@@ -889,11 +889,32 @@ html, body {
   overflow: hidden;
   position: relative;
 }
-.n3ds-screen-top img, .n3ds-screen-bot img {
+.n3ds-screen-top img, .n3ds-screen-bot img,
+.n3ds-screen-top video, .n3ds-screen-bot video {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+}
+.scrub-video {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  background: #0d1018;
+}
+.scrub-video.active {
+  opacity: 1;
+}
+.n3ds-screen-bot .scrub-video.active {
+  filter: brightness(0.78) contrast(0.95);
+}
+.screen-filter-3ds-tn .scrub-video.active {
+  filter: contrast(0.91) saturate(0.90) brightness(1.04) hue-rotate(-2deg);
+}
+.screen-filter-3ds-tn .n3ds-screen-bot .scrub-video.active {
+  filter: brightness(0.78) contrast(0.88) saturate(0.88);
 }
 
 .n3ds-hinge {
@@ -926,33 +947,48 @@ html, body {
   background: linear-gradient(180deg, var(--ds-body-top) 0%, var(--ds-body-bot) 100%);
   border: 2px solid var(--ds-border);
   border-radius: 10px 10px 20px 20px;
-  padding: 10px 12px 10px;
+  padding: 10px 10px 9px;
   box-shadow: 0 8px 18px rgba(18, 28, 48, 0.16), inset 0 1.5px 0 var(--ds-inner-stroke);
 }
 .n3ds-deck-main {
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 56px 1fr 56px;
   gap: 8px;
-  align-items: center;
+  align-items: stretch;
 }
 .n3ds-ctrl-col {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  padding-top: 6px;
+}
+.n3ds-ctrl-right {
+  position: relative;
+  justify-content: space-between;
+  padding: 2px 0 4px;
+}
+.n3ds-cpad-well {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.06);
+  display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 11px;
 }
 .n3ds-cpad {
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: radial-gradient(circle at 38% 32%, var(--ds-body-top), var(--ds-pad) 72%);
+  background: radial-gradient(circle at 38% 32%, var(--ds-body-top), var(--ds-pad) 74%);
   border: 1.5px solid var(--ds-pad-border);
-  box-shadow: inset 0 1px 2px rgba(255,255,255,0.7), 0 1px 2px rgba(0,0,0,0.12);
+  box-shadow: inset 0 1.5px 2px rgba(255,255,255,0.75), 0 1.5px 3px rgba(0,0,0,0.14);
 }
 .n3ds-dpad {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   position: relative;
 }
 .n3ds-dpad::before, .n3ds-dpad::after {
@@ -960,41 +996,75 @@ html, body {
   position: absolute;
   background: var(--ds-pad);
   border: 1px solid var(--ds-pad-border);
-  border-radius: 2px;
+  border-radius: 2.5px;
 }
-.n3ds-dpad::before { left: 9px; top: 0; width: 8px; height: 26px; }
-.n3ds-dpad::after { left: 0; top: 9px; width: 26px; height: 8px; }
+.n3ds-dpad::before { left: 10px; top: 0; width: 10px; height: 30px; }
+.n3ds-dpad::after { left: 0; top: 10px; width: 30px; height: 10px; }
 
 .n3ds-cstick {
-  width: 9px;
-  height: 9px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
-  background: var(--ds-pad-border);
+  background: radial-gradient(circle at 35% 30%, var(--ds-body-top), var(--ds-pad-border) 80%);
+  border: 1px solid var(--ds-border);
   align-self: flex-start;
-  margin-left: 2px;
+  margin-left: 3px;
   opacity: 0;
   transition: opacity 0.15s;
 }
-.n3ds-shell.is-new3ds .n3ds-cstick {
-  opacity: 0.9;
+.n3ds-shell.is-new3ds .n3ds-cstick,
+.n3ds-shell.is-2ds .n3ds-cstick {
+  opacity: 0.95;
 }
 .n3ds-abxy {
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   position: relative;
 }
 .n3ds-abxy span {
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 13px;
+  height: 13px;
   border-radius: 50%;
   background: var(--ds-btn);
   border: 1px solid var(--ds-pad-border);
+  box-shadow: 0 1px 1.5px rgba(0,0,0,0.12), inset 0 1px 1px rgba(255,255,255,0.55);
 }
-.n3ds-abxy .btn-x { top: 0; left: 12px; }
-.n3ds-abxy .btn-b { bottom: 0; left: 12px; }
-.n3ds-abxy .btn-y { top: 12px; left: 0; }
-.n3ds-abxy .btn-a { top: 12px; right: 0; }
+.n3ds-abxy .btn-x { top: 0; left: 15.5px; }
+.n3ds-abxy .btn-b { bottom: 0; left: 15.5px; }
+.n3ds-abxy .btn-y { top: 15.5px; left: 0; }
+.n3ds-abxy .btn-a { top: 15.5px; right: 0; }
+
+/* New 3DS / New 2DS side-stacked START & SELECT micro buttons on lower-right wing */
+.n3ds-side-ss {
+  display: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  width: 100%;
+  padding-left: 6px;
+}
+.n3ds-shell.is-new3ds .n3ds-side-ss,
+.n3ds-shell.is-2ds .n3ds-side-ss {
+  display: flex;
+}
+.n3ds-side-dot-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 6px;
+  font-weight: 700;
+  color: var(--ds-text);
+  letter-spacing: 0.04em;
+}
+.n3ds-side-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ds-pad);
+  border: 1px solid var(--ds-pad-border);
+  flex-shrink: 0;
+}
 
 /* Iconic SFC 4-color ABXY dots on New 3DS models! */
 .n3ds-shell.is-new3ds .n3ds-abxy .btn-x { background: #3b8ef0; border-color: #2162b5; }
@@ -1008,6 +1078,7 @@ html, body {
   padding: 5px;
   border-radius: 7px;
   border: 1.5px solid var(--ds-bezel-accent);
+  align-self: center;
 }
 .n3ds-screen-bot {
   width: 100%;
@@ -1024,7 +1095,7 @@ html, body {
   margin-top: 7px;
 }
 .n3ds-pill-key {
-  padding: 1px 10px;
+  padding: 1.5px 12px;
   border-radius: 999px;
   border: 1px solid var(--ds-pad-border);
   background: var(--ds-pad);
@@ -1033,8 +1104,70 @@ html, body {
   font-weight: 700;
   letter-spacing: 0.06em;
 }
-.n3ds-shell.is-old-small .n3ds-lid { border-radius: 14px 14px 8px 8px; }
-.n3ds-shell.is-old-small .n3ds-deck { border-radius: 8px 8px 14px 14px; }
+/* On New 3DS / New 2DS LL, only HOME sits centered below the bottom screen (START/SELECT moved to right wing!) */
+.n3ds-shell.is-new3ds .n3ds-foot-ss,
+.n3ds-shell.is-2ds .n3ds-foot-ss {
+  display: none;
+}
+/* On Old 3DS Small, SELECT | HOME | START form the iconic joined flat 3-key tactile bar */
+.n3ds-shell.is-old-small .n3ds-deck-foot {
+  gap: 0;
+}
+.n3ds-shell.is-old-small .n3ds-pill-key {
+  border-radius: 0;
+  padding: 2px 15px;
+  margin-left: -1px;
+}
+.n3ds-shell.is-old-small .n3ds-pill-key:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
+.n3ds-shell.is-old-small .n3ds-pill-key:last-child { border-radius: 0 4px 4px 0; }
+/* Authentic Old 3DS Small translucent crystal-acrylic / glossy silicone layered shell */
+.n3ds-shell.is-old-small .n3ds-lid {
+  border-radius: 16px 16px 9px 9px;
+  border-width: 1.5px;
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 0 0 4px rgba(255, 255, 255, 0.44),
+    0 0 0 5.5px var(--ds-border),
+    0 8px 18px rgba(18, 28, 48, 0.16),
+    inset 0 2px 6px rgba(255, 255, 255, 0.92),
+    inset 0 -5px 10px rgba(255, 255, 255, 0.34);
+  overflow: hidden;
+}
+.n3ds-shell.is-old-small .n3ds-lid::before,
+.n3ds-shell.is-old-small .n3ds-deck::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(128deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.12) 34%, rgba(255, 255, 255, 0) 56%, rgba(255, 255, 255, 0.24) 100%);
+  border-radius: inherit;
+}
+.n3ds-shell.is-old-small .n3ds-deck {
+  border-radius: 9px 9px 18px 18px;
+  border-width: 1.5px;
+  border-color: rgba(255, 255, 255, 0.82);
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 4px rgba(255, 255, 255, 0.44),
+    0 0 0 5.5px var(--ds-border),
+    0 10px 22px rgba(18, 28, 48, 0.18),
+    inset 0 2px 6px rgba(255, 255, 255, 0.88),
+    inset 0 -6px 12px rgba(255, 255, 255, 0.36);
+}
+.n3ds-shell.is-old-small .n3ds-hinge {
+  margin: 2px 0;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.55),
+    0 2px 6px rgba(18, 28, 48, 0.16),
+    inset 0 2px 3px rgba(255, 255, 255, 0.88);
+}
+.n3ds-shell.is-old-small .n3ds-cpad,
+.n3ds-shell.is-old-small .n3ds-pill-key {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78), var(--ds-pad));
+  box-shadow: inset 0 1px 3px rgba(255, 255, 255, 0.9), 0 1px 2px rgba(0, 0, 0, 0.12);
+}
 .n3ds-shell.is-2ds .n3ds-lid { border-radius: 12px 12px 6px 6px; border-width: 2.5px; }
 .n3ds-shell.is-2ds .n3ds-deck { border-radius: 6px 6px 12px 12px; border-width: 2.5px; }
 .n3ds-subtitle-mask {
@@ -1078,15 +1211,21 @@ html, body {
   flex-shrink: 0;
 }
 .psv-num-box {
-  width: 56px;
-  height: 20px;
-  padding: 0 4px;
+  width: 64px;
+  height: 21px;
+  padding: 0 6px;
   font-family: var(--aqua-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   text-align: right;
   border: 1px solid #97a3b3;
   border-radius: 3px;
   background: #fff;
+  -moz-appearance: textfield;
+}
+.psv-num-box::-webkit-inner-spin-button,
+.psv-num-box::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
 }
 .psv-card-foot {
   display: flex;

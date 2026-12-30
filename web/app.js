@@ -97,83 +97,116 @@
       .join("");
   }
 
-  // Harmonious Mac OS X Aqua UI hue themes matched to each 3DS shell colorway
+  // 18 unique Mac OS X Aqua UI hue themes — every single 3DS shell gets its own distinct colorway!
   const UI_HUE_THEMES = {
-    aqua: {
-      "--ui-desk-1": "#3c77b8", "--ui-desk-2": "#2b5f9e", "--ui-desk-3": "#244f88", "--ui-desk-glow": "rgba(164,214,255,0.55)",
-      "--ui-gel-hi": "#cce8ff", "--ui-gel-mid": "#5da8ff", "--ui-gel-deep": "#2379e6", "--ui-gel-glow": "#86d3ff",
-      "--ui-gel-border": "#1f5ba8", "--ui-gel-text": "#051c3c", "--ui-bar-border": "#1f5394",
-      "--ui-row-stripe": "#f3f7fd", "--ui-row-hover": "#e1eefc",
+    n3dsll_pearl_white: {
+      "--ui-desk-1": "#588ec8", "--ui-desk-2": "#3d72ad", "--ui-desk-3": "#2a578f", "--ui-desk-glow": "rgba(214,238,255,0.62)",
+      "--ui-gel-hi": "#dcf0ff", "--ui-gel-mid": "#6db4ff", "--ui-gel-deep": "#2c82eb", "--ui-gel-glow": "#9ce0ff",
+      "--ui-gel-border": "#2260b0", "--ui-gel-text": "#062042", "--ui-bar-border": "#1e559c",
+      "--ui-row-stripe": "#f4f8fe", "--ui-row-hover": "#e3f0fd",
     },
-    graphite: {
-      "--ui-desk-1": "#586375", "--ui-desk-2": "#414a59", "--ui-desk-3": "#303744", "--ui-desk-glow": "rgba(205,216,232,0.45)",
-      "--ui-gel-hi": "#e4eaf2", "--ui-gel-mid": "#8c9ab0", "--ui-gel-deep": "#5f6e85", "--ui-gel-glow": "#b5c2d4",
-      "--ui-gel-border": "#465264", "--ui-gel-text": "#121821", "--ui-bar-border": "#3c4758",
-      "--ui-row-stripe": "#f4f6f9", "--ui-row-hover": "#e4e9f0",
+    n3dsll_metallic_black: {
+      "--ui-desk-1": "#485161", "--ui-desk-2": "#323946", "--ui-desk-3": "#1f242e", "--ui-desk-glow": "rgba(182,196,216,0.42)",
+      "--ui-gel-hi": "#dde3ec", "--ui-gel-mid": "#7f8da3", "--ui-gel-deep": "#536075", "--ui-gel-glow": "#a9b6c9",
+      "--ui-gel-border": "#3c4759", "--ui-gel-text": "#11161f", "--ui-bar-border": "#313b4a",
+      "--ui-row-stripe": "#f3f5f8", "--ui-row-hover": "#e2e7ee",
     },
-    pink: {
-      "--ui-desk-1": "#c46b94", "--ui-desk-2": "#a64f78", "--ui-desk-3": "#873b60", "--ui-desk-glow": "rgba(255,204,228,0.55)",
-      "--ui-gel-hi": "#ffe0ef", "--ui-gel-mid": "#f58abf", "--ui-gel-deep": "#d65694", "--ui-gel-glow": "#ffb5d8",
-      "--ui-gel-border": "#a63a6f", "--ui-gel-text": "#3f0c25", "--ui-bar-border": "#8f2f5f",
-      "--ui-row-stripe": "#fdf4f8", "--ui-row-hover": "#fae4ee",
+    n3dsll_metallic_blue: {
+      "--ui-desk-1": "#23539e", "--ui-desk-2": "#173c7a", "--ui-desk-3": "#0f2857", "--ui-desk-glow": "rgba(122,182,255,0.52)",
+      "--ui-gel-hi": "#c2dfff", "--ui-gel-mid": "#468ef2", "--ui-gel-deep": "#1b60cc", "--ui-gel-glow": "#75baff",
+      "--ui-gel-border": "#14479e", "--ui-gel-text": "#041838", "--ui-bar-border": "#103b85",
+      "--ui-row-stripe": "#f1f6fd", "--ui-row-hover": "#dceafb",
     },
-    mint: {
-      "--ui-desk-1": "#359688", "--ui-desk-2": "#257a6e", "--ui-desk-3": "#1b6157", "--ui-desk-glow": "rgba(164,244,228,0.5)",
-      "--ui-gel-hi": "#d4fbf2", "--ui-gel-mid": "#4fd1bc", "--ui-gel-deep": "#1f9e8c", "--ui-gel-glow": "#8eece0",
-      "--ui-gel-border": "#157568", "--ui-gel-text": "#062e29", "--ui-bar-border": "#126358",
-      "--ui-row-stripe": "#f2fbf9", "--ui-row-hover": "#def5f0",
+    n3dsll_metallic_red: {
+      "--ui-desk-1": "#b33c4b", "--ui-desk-2": "#8f2736", "--ui-desk-3": "#6b1925", "--ui-desk-glow": "rgba(255,176,186,0.48)",
+      "--ui-gel-hi": "#ffd9de", "--ui-gel-mid": "#ec6878", "--ui-gel-deep": "#c43345", "--ui-gel-glow": "#ffa0ab",
+      "--ui-gel-border": "#911f2e", "--ui-gel-text": "#38070e", "--ui-bar-border": "#7a1825",
+      "--ui-row-stripe": "#fdf3f4", "--ui-row-hover": "#fae1e4",
     },
-    crimson: {
-      "--ui-desk-1": "#b34452", "--ui-desk-2": "#912d3b", "--ui-desk-3": "#73202c", "--ui-desk-glow": "rgba(255,182,190,0.48)",
-      "--ui-gel-hi": "#ffdce0", "--ui-gel-mid": "#ec6c7a", "--ui-gel-deep": "#c63848", "--ui-gel-glow": "#ffa3ad",
-      "--ui-gel-border": "#962432", "--ui-gel-text": "#38080e", "--ui-bar-border": "#7f1c28",
-      "--ui-row-stripe": "#fdf4f5", "--ui-row-hover": "#fae3e6",
+    n3dsll_lime_black: {
+      "--ui-desk-1": "#60a332", "--ui-desk-2": "#458220", "--ui-desk-3": "#2f5e14", "--ui-desk-glow": "rgba(202,250,142,0.52)",
+      "--ui-gel-hi": "#e6fcd0", "--ui-gel-mid": "#8cd94a", "--ui-gel-deep": "#59ab20", "--ui-gel-glow": "#b8f084",
+      "--ui-gel-border": "#3c7d12", "--ui-gel-text": "#132e05", "--ui-bar-border": "#31690d",
+      "--ui-row-stripe": "#f5fbf0", "--ui-row-hover": "#e5f6d8",
     },
-    lime: {
-      "--ui-desk-1": "#5e9c38", "--ui-desk-2": "#467d26", "--ui-desk-3": "#34611b", "--ui-desk-glow": "rgba(198,244,148,0.48)",
-      "--ui-gel-hi": "#e4fad0", "--ui-gel-mid": "#88d44e", "--ui-gel-deep": "#5ba826", "--ui-gel-glow": "#b5eb88",
-      "--ui-gel-border": "#3f7d18", "--ui-gel-text": "#152e06", "--ui-bar-border": "#346912",
-      "--ui-row-stripe": "#f5fbf0", "--ui-row-hover": "#e6f5da",
+    n3ds_white: {
+      "--ui-desk-1": "#5e7ec2", "--ui-desk-2": "#4966a8", "--ui-desk-3": "#354d8a", "--ui-desk-glow": "rgba(255,226,186,0.45)",
+      "--ui-gel-hi": "#e6eeff", "--ui-gel-mid": "#7ea2f0", "--ui-gel-deep": "#4770d4", "--ui-gel-glow": "#a9c5ff",
+      "--ui-gel-border": "#3456ab", "--ui-gel-text": "#0d1c45", "--ui-bar-border": "#2a4791",
+      "--ui-row-stripe": "#f5f7fd", "--ui-row-hover": "#e6ecfa",
     },
-    orange: {
-      "--ui-desk-1": "#c97434", "--ui-desk-2": "#ab5a1f", "--ui-desk-3": "#8a4414", "--ui-desk-glow": "rgba(255,212,164,0.5)",
-      "--ui-gel-hi": "#ffe9d2", "--ui-gel-mid": "#f59d4e", "--ui-gel-deep": "#d9741f", "--ui-gel-glow": "#ffc285",
-      "--ui-gel-border": "#a8540f", "--ui-gel-text": "#3b1b03", "--ui-bar-border": "#8f460b",
-      "--ui-row-stripe": "#fdf7f2", "--ui-row-hover": "#faeadd",
+    o3dsll_white: {
+      "--ui-desk-1": "#6c89a6", "--ui-desk-2": "#526e8c", "--ui-desk-3": "#3c5470", "--ui-desk-glow": "rgba(226,238,250,0.55)",
+      "--ui-gel-hi": "#e8f1fa", "--ui-gel-mid": "#8bb0d6", "--ui-gel-deep": "#5581b0", "--ui-gel-glow": "#b6d2ee",
+      "--ui-gel-border": "#3e648d", "--ui-gel-text": "#0f2338", "--ui-bar-border": "#335478",
+      "--ui-row-stripe": "#f5f8fb", "--ui-row-hover": "#e5eef6",
     },
-    lavender: {
-      "--ui-desk-1": "#7462b8", "--ui-desk-2": "#5b4a9c", "--ui-desk-3": "#453680", "--ui-desk-glow": "rgba(212,198,255,0.5)",
-      "--ui-gel-hi": "#ece6ff", "--ui-gel-mid": "#a692ee", "--ui-gel-deep": "#765fd1", "--ui-gel-glow": "#c9bcfa",
-      "--ui-gel-border": "#5843a8", "--ui-gel-text": "#1c1240", "--ui-bar-border": "#4a3691",
-      "--ui-row-stripe": "#f6f4fd", "--ui-row-hover": "#eae5fa",
+    o3dsll_silver_black: {
+      "--ui-desk-1": "#747e8e", "--ui-desk-2": "#596270", "--ui-desk-3": "#414854", "--ui-desk-glow": "rgba(228,234,242,0.52)",
+      "--ui-gel-hi": "#edf0f5", "--ui-gel-mid": "#a1acbd", "--ui-gel-deep": "#737f94", "--ui-gel-glow": "#c5cdd9",
+      "--ui-gel-border": "#566073", "--ui-gel-text": "#181d26", "--ui-bar-border": "#485061",
+      "--ui-row-stripe": "#f6f7f9", "--ui-row-hover": "#e8ebf0",
     },
-    cyan: {
-      "--ui-desk-1": "#2d8eab", "--ui-desk-2": "#1f728c", "--ui-desk-3": "#16596e", "--ui-desk-glow": "rgba(156,232,250,0.5)",
-      "--ui-gel-hi": "#d4f5ff", "--ui-gel-mid": "#52c5e6", "--ui-gel-deep": "#1e96b8", "--ui-gel-glow": "#94e1f7",
-      "--ui-gel-border": "#15728f", "--ui-gel-text": "#052733", "--ui-bar-border": "#115f78",
-      "--ui-row-stripe": "#f2fafc", "--ui-row-hover": "#dff2f8",
+    o3dsll_pink_white: {
+      "--ui-desk-1": "#de86ad", "--ui-desk-2": "#c46691", "--ui-desk-3": "#a64c76", "--ui-desk-glow": "rgba(255,222,238,0.62)",
+      "--ui-gel-hi": "#ffe8f3", "--ui-gel-mid": "#fa9cc8", "--ui-gel-deep": "#de6aa1", "--ui-gel-glow": "#ffc4e0",
+      "--ui-gel-border": "#b5497c", "--ui-gel-text": "#47102a", "--ui-bar-border": "#9c3b69",
+      "--ui-row-stripe": "#fef6fa", "--ui-row-hover": "#fce8f2",
     },
-  };
-
-  const SHELL_TO_UI_HUE = {
-    n3dsll_pearl_white: "aqua",
-    n3dsll_metallic_black: "graphite",
-    n3dsll_metallic_blue: "aqua",
-    n3dsll_metallic_red: "crimson",
-    n3dsll_lime_black: "lime",
-    n3ds_white: "aqua",
-    o3dsll_white: "aqua",
-    o3dsll_silver_black: "graphite",
-    o3dsll_pink_white: "pink",
-    o3dsll_mint_white: "mint",
-    o3ds_misty_pink: "pink",
-    o3ds_aqua_blue: "cyan",
-    o3ds_cosmo_black: "graphite",
-    o3ds_ice_white: "cyan",
-    o3ds_cobalt_blue: "aqua",
-    n2dsll_white_orange: "orange",
-    n2dsll_black_turquoise: "mint",
-    n2dsll_white_lavender: "lavender",
+    o3dsll_mint_white: {
+      "--ui-desk-1": "#48b096", "--ui-desk-2": "#31947c", "--ui-desk-3": "#207561", "--ui-desk-glow": "rgba(196,252,236,0.58)",
+      "--ui-gel-hi": "#dbfff5", "--ui-gel-mid": "#62dbbe", "--ui-gel-deep": "#28ad8e", "--ui-gel-glow": "#9ef2de",
+      "--ui-gel-border": "#1b856d", "--ui-gel-text": "#073329", "--ui-bar-border": "#166e5a",
+      "--ui-row-stripe": "#f2fcf9", "--ui-row-hover": "#dff7f0",
+    },
+    o3ds_misty_pink: {
+      "--ui-desk-1": "#c9628b", "--ui-desk-2": "#a8446c", "--ui-desk-3": "#822d50", "--ui-desk-glow": "rgba(255,196,222,0.58)",
+      "--ui-gel-hi": "#ffdced", "--ui-gel-mid": "#f282b4", "--ui-gel-deep": "#cc4b85", "--ui-gel-glow": "#ffadd2",
+      "--ui-gel-border": "#9c3162", "--ui-gel-text": "#3d0920", "--ui-bar-border": "#852652",
+      "--ui-row-stripe": "#fdf3f7", "--ui-row-hover": "#fae0eb",
+    },
+    o3ds_aqua_blue: {
+      "--ui-desk-1": "#2c9cb8", "--ui-desk-2": "#1c7d96", "--ui-desk-3": "#125e73", "--ui-desk-glow": "rgba(154,238,255,0.58)",
+      "--ui-gel-hi": "#d4f7ff", "--ui-gel-mid": "#4fcbe8", "--ui-gel-deep": "#1b98b8", "--ui-gel-glow": "#91e5f8",
+      "--ui-gel-border": "#13738c", "--ui-gel-text": "#042833", "--ui-bar-border": "#0f5e73",
+      "--ui-row-stripe": "#f1fafc", "--ui-row-hover": "#dcf2f7",
+    },
+    o3ds_cosmo_black: {
+      "--ui-desk-1": "#31384a", "--ui-desk-2": "#202636", "--ui-desk-3": "#121621", "--ui-desk-glow": "rgba(134,158,204,0.38)",
+      "--ui-gel-hi": "#d4dce8", "--ui-gel-mid": "#6c7b96", "--ui-gel-deep": "#435069", "--ui-gel-glow": "#9aa8c2",
+      "--ui-gel-border": "#2f3a4f", "--ui-gel-text": "#0d121c", "--ui-bar-border": "#242d3e",
+      "--ui-row-stripe": "#f2f4f7", "--ui-row-hover": "#e0e4ec",
+    },
+    o3ds_ice_white: {
+      "--ui-desk-1": "#7ea8cc", "--ui-desk-2": "#5f8cb5", "--ui-desk-3": "#457199", "--ui-desk-glow": "rgba(222,244,255,0.65)",
+      "--ui-gel-hi": "#e8f6ff", "--ui-gel-mid": "#8cc8f2", "--ui-gel-deep": "#4e9ad4", "--ui-gel-glow": "#b8e1ff",
+      "--ui-gel-border": "#3878ab", "--ui-gel-text": "#09253d", "--ui-bar-border": "#2d6491",
+      "--ui-row-stripe": "#f4f9fd", "--ui-row-hover": "#e3f1fa",
+    },
+    o3ds_cobalt_blue: {
+      "--ui-desk-1": "#304cb5", "--ui-desk-2": "#213894", "--ui-desk-3": "#152770", "--ui-desk-glow": "rgba(142,170,255,0.52)",
+      "--ui-gel-hi": "#d4e0ff", "--ui-gel-mid": "#5e80f2", "--ui-gel-deep": "#2f53cc", "--ui-gel-glow": "#94b0ff",
+      "--ui-gel-border": "#213da1", "--ui-gel-text": "#071442", "--ui-bar-border": "#193085",
+      "--ui-row-stripe": "#f3f5fd", "--ui-row-hover": "#e1e7fb",
+    },
+    n2dsll_white_orange: {
+      "--ui-desk-1": "#d67d38", "--ui-desk-2": "#b86120", "--ui-desk-3": "#944912", "--ui-desk-glow": "rgba(255,218,172,0.55)",
+      "--ui-gel-hi": "#ffecd6", "--ui-gel-mid": "#fa9f50", "--ui-gel-deep": "#de761d", "--ui-gel-glow": "#ffc58a",
+      "--ui-gel-border": "#ab550d", "--ui-gel-text": "#3d1c03", "--ui-bar-border": "#914609",
+      "--ui-row-stripe": "#fef8f2", "--ui-row-hover": "#fbece0",
+    },
+    n2dsll_black_turquoise: {
+      "--ui-desk-1": "#1f7a80", "--ui-desk-2": "#155d63", "--ui-desk-3": "#0d444a", "--ui-desk-glow": "rgba(112,242,234,0.48)",
+      "--ui-gel-hi": "#cdfcf8", "--ui-gel-mid": "#3ad4cb", "--ui-gel-deep": "#149c94", "--ui-gel-glow": "#7ceee7",
+      "--ui-gel-border": "#0e756f", "--ui-gel-text": "#042b29", "--ui-bar-border": "#0b615c",
+      "--ui-row-stripe": "#f1fbfb", "--ui-row-hover": "#dcf5f4",
+    },
+    n2dsll_white_lavender: {
+      "--ui-desk-1": "#846ec4", "--ui-desk-2": "#6852ab", "--ui-desk-3": "#4f3b8f", "--ui-desk-glow": "rgba(220,206,255,0.56)",
+      "--ui-gel-hi": "#efe8ff", "--ui-gel-mid": "#ad96f2", "--ui-gel-deep": "#7c62d6", "--ui-gel-glow": "#cfc0fc",
+      "--ui-gel-border": "#5c44b0", "--ui-gel-text": "#1f1247", "--ui-bar-border": "#4c3696",
+      "--ui-row-stripe": "#f7f5fe", "--ui-row-hover": "#ebe5fc",
+    },
   };
 
   function apply3dsShellTheme(shellId) {
@@ -181,9 +214,8 @@
     state.shellId = preset.id;
     localStorage.setItem("hts_3ds_shell", preset.id);
 
-    // Sync whole Aqua UI hue smoothly to the selected 3DS shell colorway!
-    const hueKey = SHELL_TO_UI_HUE[preset.id] || "aqua";
-    const hueTokens = UI_HUE_THEMES[hueKey] || UI_HUE_THEMES.aqua;
+    // Sync whole Aqua UI hue uniquely to each of the 18 3DS shell colorways!
+    const hueTokens = UI_HUE_THEMES[preset.id] || UI_HUE_THEMES.n3dsll_pearl_white;
     Object.entries(hueTokens).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
 
     const targets = [$("n3ds-mockup-live"), $("frame-sc-3ds")].filter(Boolean);
@@ -364,6 +396,23 @@
       state.view3dsMode = state.current.build?.preview_3ds_path ? "built" : "live";
       state.live3dsTop = !state.current.build?.preview_3ds_path;
       state.live3dsBot = !state.current.build?.preview_3ds_path;
+      const vidTop = $("vid-3ds-top");
+      const vidBot = $("vid-3ds-bot");
+      const vUrl = state.current.source?.video_path ? `/api/projects/${encodeURIComponent(pid)}/video` : "";
+      [vidTop, vidBot].forEach((v) => {
+        if (!v) return;
+        v.classList.remove("active");
+        if (vUrl) {
+          if (v.dataset.src !== vUrl) {
+            v.dataset.src = vUrl;
+            v.src = vUrl;
+            v.load();
+          }
+        } else {
+          v.removeAttribute("src");
+          v.dataset.src = "";
+        }
+      });
       $("window-title").textContent = `Handheld Theme Studio — ${state.current.title || state.current.id}`;
       renderDrawer();
       renderCurrentProject();
@@ -712,14 +761,22 @@
     $("mask-3ds-bot-sub").style.display = useBotLive && !useSim && $("chk-3ds-bot-sub").checked ? "flex" : "none";
 
     if (useTopLive) {
+      const vt = $("vid-3ds-top");
+      if (vt) vt.classList.remove("active");
       scrub3dsTop(build3dsFrameUrl(p.id, $("sld-3ds-top").value || 15, "top"), true);
     } else if (hasBuilt) {
+      const vt = $("vid-3ds-top");
+      if (vt) vt.classList.remove("active");
       $("img-3ds-top").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top`;
     }
 
     if (useBotLive) {
+      const vb = $("vid-3ds-bot");
+      if (vb) vb.classList.remove("active");
       scrub3dsBot(build3dsFrameUrl(p.id, $("sld-3ds-bot").value || 45, "bot"), true);
     } else if (hasBuilt) {
+      const vb = $("vid-3ds-bot");
+      if (vb) vb.classList.remove("active");
       $("img-3ds-bot").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot`;
     }
   }
@@ -1451,20 +1508,37 @@
 
     function apply3dsTime(which, val, immediate, save) {
       const t = Math.max(0, Number(val || 0));
+      const vid = which === "top" ? $("vid-3ds-top") : $("vid-3ds-bot");
       if (which === "top") {
         $("sld-3ds-top").value = t.toFixed(1);
         $("num-3ds-top").value = t.toFixed(1);
-        if (state.current?.source?.video_path) {
-          state.live3dsTop = true;
-          scrub3dsTop(build3dsFrameUrl(state.current.id, t, "top"), immediate);
-        }
       } else {
         $("sld-3ds-bot").value = t.toFixed(1);
         $("num-3ds-bot").value = t.toFixed(1);
-        if (state.current?.source?.video_path) {
-          state.live3dsBot = true;
-          scrub3dsBot(build3dsFrameUrl(state.current.id, t, "bot"), immediate);
+      }
+      if (!state.current?.source?.video_path) return;
+      if (which === "top") state.live3dsTop = true;
+      else state.live3dsBot = true;
+
+      if (!immediate && vid && vid.readyState >= 1) {
+        // 60 FPS hardware VideoToolbox instant scrub during drag!
+        vid.classList.add("active");
+        try {
+          if (typeof vid.fastSeek === "function") vid.fastSeek(t);
+          else vid.currentTime = t;
+        } catch (_) {
+          vid.currentTime = t;
         }
+      } else {
+        // On release / typed input: lock in exact backend RGB565 + bottom-veil PNG
+        const url = build3dsFrameUrl(state.current.id, t, which);
+        const loader = new Image();
+        loader.onload = () => {
+          const img = which === "top" ? $("img-3ds-top") : $("img-3ds-bot");
+          if (img) img.src = url;
+          if (vid) vid.classList.remove("active");
+        };
+        loader.src = url;
       }
       if (save) persistCurrent();
     }

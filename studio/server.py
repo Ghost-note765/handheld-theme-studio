@@ -218,6 +218,48 @@ class StudioHandler(BaseHTTPRequestHandler):
                             pass
                     self._send_json({"project": proj})
                     return
+                if len(parts) == 4 and parts[3] == "video":
+                    vp = Path(proj["source"].get("video_path") or "")
+                    if not vp.is_file():
+                        self._send_json({"error": "No source video"}, 404)
+                        return
+                    total = vp.stat().st_size
+                    rng = self.headers.get("Range")
+                    start, end = 0, total - 1
+                    status = 200
+                    if rng and rng.startswith("bytes="):
+                        spec = rng.replace("bytes=", "").split(",")[0].strip()
+                        s_str, e_str = (spec.split("-", 1) + [""])[:2]
+                        if s_str:
+                            start = max(0, int(s_str))
+                        if e_str:
+                            end = min(total - 1, int(e_str))
+                        elif start > 0:
+                            end = min(total - 1, start + 2 * 1024 * 1024 - 1)
+                        status = 206
+                    length = max(0, end - start + 1)
+                    self.send_response(status)
+                    self.send_header("Content-Type", "video/mp4")
+                    self.send_header("Accept-Ranges", "bytes")
+                    self.send_header("Content-Length", str(length))
+                    if status == 206:
+                        self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+                    self.send_header("Cache-Control", "public, max-age=3600")
+                    self.end_headers()
+                    with open(vp, "rb") as vf:
+                        vf.seek(start)
+                        rem = length
+                        while rem > 0:
+                            chunk = vf.read(min(131072, rem))
+                            if not chunk:
+                                break
+                            try:
+                                self.wfile.write(chunk)
+                            except (BrokenPipeError, ConnectionResetError):
+                                break
+                            rem -= len(chunk)
+                    return
+
                 if len(parts) == 4 and parts[3] == "clip_preview":
                     start_sec = max(0.0, float(qs.get("start", ["15"])[0]))
                     dur_sec = max(0.8, min(8.0, float(qs.get("dur", ["3.5"])[0])))
