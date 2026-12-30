@@ -20,6 +20,11 @@
     hwZoomLevel: 1,        // 0=large(4x2), 1=classic(5x3), 2=small(6x4)
     hwAutoScrollTimer: null,
     hwAutoScrollDir: 1,
+    xyTarget: "top",       // "top" | "bot" active screen for X/Y/Zoom framing editor
+    xy3ds: {
+      top: { ox: 0, oy: 0, zoom: 1.0 },
+      bot: { ox: 0, oy: 0, zoom: 1.0 },
+    },
   };
 
   // Authentic official 3DS / 2DS family shell colorways (stylized non-photorealistic palettes)
@@ -228,6 +233,21 @@
     // Sync whole Aqua UI hue uniquely to each of the 18 3DS shell colorways!
     const hueTokens = UI_HUE_THEMES[preset.id] || UI_HUE_THEMES.n3dsll_pearl_white;
     Object.entries(hueTokens).forEach(([k, v]) => document.documentElement.style.setProperty(k, v));
+    // WKWebView caches ::-webkit-scrollbar-thumb custom properties; inject concrete rule to force instant repaint!
+    let sbStyle = document.getElementById("hts-scrollbar-hue");
+    if (!sbStyle) {
+      sbStyle = document.createElement("style");
+      sbStyle.id = "hts-scrollbar-hue";
+      document.head.appendChild(sbStyle);
+    }
+    const gHi = hueTokens["--ui-gel-hi"] || "#cce8ff";
+    const gMid = hueTokens["--ui-gel-mid"] || "#5da8ff";
+    const gDeep = hueTokens["--ui-gel-deep"] || "#2379e6";
+    const gGlow = hueTokens["--ui-gel-glow"] || "#86d3ff";
+    sbStyle.textContent = `
+      ::-webkit-scrollbar-thumb { background-image: linear-gradient(90deg, ${gHi} 0%, ${gMid} 42%, ${gDeep} 58%, ${gGlow} 100%) !important; }
+      ::-webkit-scrollbar-thumb:horizontal { background-image: linear-gradient(180deg, ${gHi} 0%, ${gMid} 42%, ${gDeep} 58%, ${gGlow} 100%) !important; }
+    `;
 
     const targets = [$("n3ds-mockup-live"), $("frame-sc-3ds")].filter(Boolean);
     targets.forEach((el) => {
@@ -499,6 +519,19 @@
       if (sld) { sld.disabled = !hasVideo; sld.max = dur; sld.value = tv.toFixed(1); }
       if (num) { num.disabled = !hasVideo; num.max = dur; num.value = tv.toFixed(1); }
     }
+    state.xy3ds = {
+      top: {
+        ox: Number(c3.top_offset_x || 0),
+        oy: Number(c3.top_offset_y || 0),
+        zoom: Number(c3.top_zoom || 1.0),
+      },
+      bot: {
+        ox: Number(c3.bottom_offset_x || 0),
+        oy: Number(c3.bottom_offset_y || 0),
+        zoom: Number(c3.bottom_zoom || 1.0),
+      },
+    };
+    syncXyControlsUI();
     sync3dsModeControls();
     $("chk-3ds-top-sub").checked = !!c3.top_crop_subtitle;
     $("chk-3ds-bot-sub").checked = !!c3.bottom_crop_subtitle;
@@ -739,16 +772,38 @@
     if ($("chk-psv-hud")?.checked) grid.classList.add("show-hud");
   }
 
+  function syncXyControlsUI() {
+    const t = state.xyTarget === "bot" ? "bot" : "top";
+    const cur = state.xy3ds[t] || { ox: 0, oy: 0, zoom: 1.0 };
+    if ($("btn-xy-tab-top")) $("btn-xy-tab-top").classList.toggle("aqua-btn-primary", t === "top");
+    if ($("btn-xy-tab-bot")) $("btn-xy-tab-bot").classList.toggle("aqua-btn-primary", t === "bot");
+    if ($("sld-3ds-ox")) $("sld-3ds-ox").value = Math.round(cur.ox);
+    if ($("sld-3ds-oy")) $("sld-3ds-oy").value = Math.round(cur.oy);
+    if ($("sld-3ds-zoom")) $("sld-3ds-zoom").value = Math.round(cur.zoom * 100);
+    if ($("lbl-3ds-ox")) $("lbl-3ds-ox").textContent = `${cur.ox > 0 ? "+" : ""}${Math.round(cur.ox)}%`;
+    if ($("lbl-3ds-oy")) $("lbl-3ds-oy").textContent = `${cur.oy > 0 ? "+" : ""}${Math.round(cur.oy)}%`;
+    if ($("lbl-3ds-zoom")) $("lbl-3ds-zoom").textContent = `${Math.round(cur.zoom * 100)}%`;
+  }
+
+  function hasNonZeroXy(which) {
+    const c = state.xy3ds[which] || { ox: 0, oy: 0, zoom: 1.0 };
+    return Math.abs(c.ox) > 0.1 || Math.abs(c.oy) > 0.1 || Math.abs(c.zoom - 1.0) > 0.005;
+  }
+
   function build3dsFrameUrl(pid, tSec, which) {
     const useSim = $("chk-3ds-rgb565")?.checked !== false;
     const cropSub = which === "top" ? $("chk-3ds-top-sub")?.checked : $("chk-3ds-bot-sub")?.checked;
     const pal = state.current?.theme_3ds?.palette || {};
+    const xy = state.xy3ds[which] || { ox: 0, oy: 0, zoom: 1.0 };
     const params = new URLSearchParams({
       t: Number(tSec || 0).toFixed(1),
       w: which === "top" ? "400" : "320",
       h: "240",
       sim: useSim ? (which === "top" ? "3ds_top" : "3ds_bot") : "raw",
       crop_sub: cropSub ? "1" : "0",
+      ox: Number(xy.ox || 0).toFixed(1),
+      oy: Number(xy.oy || 0).toFixed(1),
+      zoom: Number(xy.zoom || 1.0).toFixed(2),
       dark: pal.dark || "#0c0a1c",
       accent: pal.accent || "#26f7d9",
     });
@@ -777,7 +832,8 @@
     const useSim = $("chk-3ds-rgb565")?.checked !== false ? "1" : "0";
     const pal = state.current?.theme_3ds?.palette || {};
     const dark = encodeURIComponent(pal.dark || "#0c0a1c");
-    return `/api/projects/${encodeURIComponent(projectId)}/slowscroll_preview?t0=${t0.toFixed(1)}&t1=${t1.toFixed(1)}&t2=${t2.toFixed(1)}&style=${encodeURIComponent(style)}&crop_sub=${cropSub}&sim=${useSim}&dark=${dark}`;
+    const xy = state.xy3ds.top || { ox: 0, oy: 0, zoom: 1.0 };
+    return `/api/projects/${encodeURIComponent(projectId)}/slowscroll_preview?t0=${t0.toFixed(1)}&t1=${t1.toFixed(1)}&t2=${t2.toFixed(1)}&style=${encodeURIComponent(style)}&crop_sub=${cropSub}&sim=${useSim}&ox=${xy.ox.toFixed(1)}&oy=${xy.oy.toFixed(1)}&zoom=${xy.zoom.toFixed(2)}&dark=${dark}`;
   }
 
   function sync3dsModeControls() {
@@ -799,8 +855,8 @@
     const hasVideo = !!p.source?.video_path;
     const hasBuilt = !!p.build?.preview_3ds_path;
     const mode = $("sel-3ds-mode")?.value || "slowscroll";
-    const useTopLive = hasVideo && (state.view3dsMode === "live" || state.live3dsTop || !hasBuilt);
-    const useBotLive = hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt);
+    const useTopLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsTop || !hasBuilt)) || (!hasVideo && hasNonZeroXy("top"));
+    const useBotLive = (hasVideo && (state.view3dsMode === "live" || state.live3dsBot || !hasBuilt)) || (!hasVideo && hasNonZeroXy("bot"));
 
     $("n3ds-mockup-live").style.display = "flex";
     $("n3ds-mockup-built").style.display = "none";
@@ -818,7 +874,7 @@
     if (useTopLive) {
       const vt = $("vid-3ds-top");
       if (vt) vt.classList.remove("active");
-      if (mode === "slowscroll") {
+      if (hasVideo && mode === "slowscroll") {
         topSrcForStrip = build3dsSlowscrollUrl(p.id);
         scrub3dsTop(topSrcForStrip, true);
       } else {
@@ -1097,6 +1153,12 @@
       ? p.theme_3ds.top_pan_times[0]
       : Number($("sld-3ds-top").value || 15);
     p.theme_3ds.bottom_time_sec = Number($("sld-3ds-bot").value || 45);
+    p.theme_3ds.top_offset_x = Number(state.xy3ds.top.ox || 0);
+    p.theme_3ds.top_offset_y = Number(state.xy3ds.top.oy || 0);
+    p.theme_3ds.top_zoom = Number(state.xy3ds.top.zoom || 1.0);
+    p.theme_3ds.bottom_offset_x = Number(state.xy3ds.bot.ox || 0);
+    p.theme_3ds.bottom_offset_y = Number(state.xy3ds.bot.oy || 0);
+    p.theme_3ds.bottom_zoom = Number(state.xy3ds.bot.zoom || 1.0);
     p.theme_3ds.top_crop_subtitle = $("chk-3ds-top-sub").checked;
     p.theme_3ds.bottom_crop_subtitle = $("chk-3ds-bot-sub").checked;
     p.theme_3ds.bgm_enabled = $("chk-3ds-bgm").checked;
@@ -1696,6 +1758,61 @@
       update3dsPreviewImages();
       persistCurrent();
     };
+
+    // --- 3DS Image Framing X / Y / Zoom Controls (60fps CSS preview while dragging -> exact backend render on release) ---
+    function apply3dsXyChange(commit) {
+      const t = state.xyTarget === "bot" ? "bot" : "top";
+      const ox = Number($("sld-3ds-ox")?.value || 0);
+      const oy = Number($("sld-3ds-oy")?.value || 0);
+      const zoom = Number($("sld-3ds-zoom")?.value || 100) / 100.0;
+      state.xy3ds[t] = { ox, oy, zoom };
+      syncXyControlsUI();
+
+      const img = t === "top" ? $("img-3ds-top") : $("img-3ds-bot");
+      if (!commit) {
+        if (img) {
+          img.style.transition = "none";
+          img.style.transform = `translate(${(ox * 0.35).toFixed(2)}%, ${(oy * 0.35).toFixed(2)}%) scale(${zoom.toFixed(3)})`;
+        }
+        return;
+      }
+      if (!state.current) return;
+      if (t === "top") state.live3dsTop = true;
+      else state.live3dsBot = true;
+      const mode = $("sel-3ds-mode")?.value || "slowscroll";
+      const hasVideo = !!state.current.source?.video_path;
+      const url = (t === "top" && hasVideo && mode === "slowscroll")
+        ? build3dsSlowscrollUrl(state.current.id)
+        : build3dsFrameUrl(state.current.id, t === "top" ? ($("sld-3ds-top").value || 15) : ($("sld-3ds-bot").value || 45), t);
+      const loader = new Image();
+      loader.onload = () => {
+        if (img) {
+          img.style.transform = "";
+          img.style.transition = "";
+          img.src = url;
+        }
+        if (t === "top" && $("img-3ds-pan-strip")) $("img-3ds-pan-strip").src = url;
+      };
+      loader.src = url;
+      persistCurrent();
+    }
+
+    if ($("btn-xy-tab-top")) $("btn-xy-tab-top").onclick = () => { state.xyTarget = "top"; syncXyControlsUI(); };
+    if ($("btn-xy-tab-bot")) $("btn-xy-tab-bot").onclick = () => { state.xyTarget = "bot"; syncXyControlsUI(); };
+    if ($("btn-3ds-xy-reset")) {
+      $("btn-3ds-xy-reset").onclick = () => {
+        const t = state.xyTarget === "bot" ? "bot" : "top";
+        state.xy3ds[t] = { ox: 0, oy: 0, zoom: 1.0 };
+        syncXyControlsUI();
+        apply3dsXyChange(true);
+      };
+    }
+    ["sld-3ds-ox", "sld-3ds-oy", "sld-3ds-zoom"].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.oninput = () => apply3dsXyChange(false);
+      el.onchange = () => apply3dsXyChange(true);
+    });
     // --- Interactive 3DS Hardware Shell Controls (Official Stock Built-in Apps: Mixed Wide & Square Logos) ---
     const HW_APPS = [
       {
@@ -1773,33 +1890,54 @@
       }
     };
 
-    // Direct drag & horizontal trackpad/wheel scrubbing on 3DS top screen + panoramic minimap!
+    // Direct drag on 3DS top screen: pans 1008px panorama in SlowScroll, or nudges X/Y directly in Single / Portrait Hinge!
     const topScreenEl = document.querySelector(".n3ds-screen-top");
     if (topScreenEl) {
       let draggingTop = false;
+      let dragMode = "pan";
       let startX = 0;
+      let startY = 0;
       let startPct = 0;
+      let startOx = 0;
+      let startOy = 0;
       topScreenEl.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
         stopAutoScroll();
         draggingTop = true;
+        const img = $("img-3ds-top");
+        const isSlowPan = ($("sel-3ds-mode")?.value === "slowscroll") && img && img.naturalWidth > 420;
+        dragMode = isSlowPan ? "pan" : "xy";
         startX = e.clientX;
+        startY = e.clientY;
         startPct = state.hwScrollPct;
+        startOx = state.xy3ds.top.ox || 0;
+        startOy = state.xy3ds.top.oy || 0;
         topScreenEl.classList.add("dragging");
         topScreenEl.setPointerCapture(e.pointerId);
       });
       topScreenEl.addEventListener("pointermove", (e) => {
         if (!draggingTop) return;
+        const rect = topScreenEl.getBoundingClientRect();
         const dx = e.clientX - startX;
-        // Dragging finger left moves panorama right (natural touch/trackpad direction)
-        const w = Math.max(120, topScreenEl.getBoundingClientRect().width);
-        state.hwScrollPct = Math.max(0, Math.min(100, startPct - (dx / w) * 100));
-        window.apply3dsTopPan();
+        const dy = e.clientY - startY;
+        if (dragMode === "pan") {
+          const w = Math.max(120, rect.width);
+          state.hwScrollPct = Math.max(0, Math.min(100, startPct - (dx / w) * 100));
+          window.apply3dsTopPan();
+        } else {
+          state.xyTarget = "top";
+          const nx = Math.max(-100, Math.min(100, Math.round(startOx + (dx / Math.max(100, rect.width * 0.45)) * 100)));
+          const ny = Math.max(-100, Math.min(100, Math.round(startOy + (dy / Math.max(80, rect.height * 0.45)) * 100)));
+          if ($("sld-3ds-ox")) $("sld-3ds-ox").value = nx;
+          if ($("sld-3ds-oy")) $("sld-3ds-oy").value = ny;
+          apply3dsXyChange(false);
+        }
       });
       const endTopDrag = () => {
         if (!draggingTop) return;
         draggingTop = false;
         topScreenEl.classList.remove("dragging");
+        if (dragMode === "xy") apply3dsXyChange(true);
       };
       topScreenEl.addEventListener("pointerup", endTopDrag);
       topScreenEl.addEventListener("pointercancel", endTopDrag);

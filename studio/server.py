@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from PIL import Image, ImageOps
 
 from . import __version__
-from .builder_3ds import _crop_subtitle_band, _hex_to_rgb, _veil_bottom, build_3ds_theme, compose_slowscroll_panorama
+from .builder_3ds import _crop_subtitle_band, _hex_to_rgb, _veil_bottom, build_3ds_theme, compose_slowscroll_panorama, fit_with_transform
 from .builder_psv import build_psv_theme
 from .config import (
     CACHE_DIR,
@@ -314,13 +314,16 @@ class StudioHandler(BaseHTTPRequestHandler):
                     style = (qs.get("style", ["triptych"])[0] or "triptych").lower()
                     crop_sub = qs.get("crop_sub", ["0"])[0] in ("1", "true", "yes")
                     sim = qs.get("sim", ["1"])[0] in ("1", "true", "yes")
+                    ox = float(qs.get("ox", ["0"])[0])
+                    oy = float(qs.get("oy", ["0"])[0])
+                    zm = float(qs.get("zoom", ["1"])[0])
                     dark_hex = qs.get("dark", [proj.get("theme_3ds", {}).get("palette", {}).get("dark", "#0c0a1c")])[0]
                     vp = Path(proj["source"].get("video_path") or "")
                     if not vp.is_file():
                         self._send_json({"error": "No source video for slowscroll preview"}, 404)
                         return
                     pkey = hashlib.md5(
-                        f"{vp}:{t0:.2f}:{t1:.2f}:{t2:.2f}:{style}:{crop_sub}:{sim}:{dark_hex}".encode()
+                        f"{vp}:{t0:.2f}:{t1:.2f}:{t2:.2f}:{style}:{crop_sub}:{sim}:{ox:.1f}:{oy:.1f}:{zm:.2f}:{dark_hex}".encode()
                     ).hexdigest()
                     pan_png = CACHE_DIR / f"pan_{pkey}.png"
                     if not pan_png.exists():
@@ -338,7 +341,15 @@ class StudioHandler(BaseHTTPRequestHandler):
                             if crop_sub:
                                 im = _crop_subtitle_band(im)
                             ims.append(im)
-                        pan = compose_slowscroll_panorama(ims, style=style, feather_px=48, dark_rgb=_hex_to_rgb(dark_hex))
+                        pan = compose_slowscroll_panorama(
+                            ims,
+                            style=style,
+                            feather_px=48,
+                            dark_rgb=_hex_to_rgb(dark_hex),
+                            offset_x=ox,
+                            offset_y=oy,
+                            zoom=zm,
+                        )
                         if sim:
                             arr = np.asarray(pan, dtype=np.uint8).copy()
                             arr[:, :, 0] = (arr[:, :, 0] & 0xF8) | (arr[:, :, 0] >> 5)
@@ -355,29 +366,52 @@ class StudioHandler(BaseHTTPRequestHandler):
                     max_h = int(qs.get("h", ["272"])[0])
                     sim = (qs.get("sim", ["raw"])[0] or "raw").lower()
                     crop_sub = qs.get("crop_sub", ["0"])[0] in ("1", "true", "yes")
+                    ox = float(qs.get("ox", ["0"])[0])
+                    oy = float(qs.get("oy", ["0"])[0])
+                    zm = float(qs.get("zoom", ["1"])[0])
                     res_str = qs.get("res", ["480x272"])[0]
                     dark_hex = qs.get("dark", [proj.get("theme_3ds", {}).get("palette", {}).get("dark", "#0c0a1c")])[0]
                     acc_hex = qs.get("accent", [proj.get("theme_3ds", {}).get("palette", {}).get("accent", "#26f7d9")])[0]
 
                     vp = Path(proj["source"].get("video_path") or "")
-                    if not vp.is_file():
-                        self._send_json({"error": "No source video for frame preview"}, 404)
-                        return
-                    raw_key = hashlib.md5(f"{vp}:{t_sec:.2f}:960x540".encode()).hexdigest()
-                    raw_png = CACHE_DIR / f"frame_{raw_key}.png"
-                    if not raw_png.exists():
-                        extract_frame(vp, t_sec, raw_png, 960, 540)
+                    raw_png = None
+                    src_tag = ""
+                    if vp.is_file():
+                        raw_key = hashlib.md5(f"{vp}:{t_sec:.2f}:960x540".encode()).hexdigest()
+                        raw_png = CACHE_DIR / f"frame_{raw_key}.png"
+                        if not raw_png.exists():
+                            extract_frame(vp, t_sec, raw_png, 960, 540)
+                        src_tag = f"{vp}:{t_sec:.2f}"
+                    else:
+                        # Static-image 3DS project fallback (supports live X/Y/Zoom framing without video!)
+                        c3 = proj.get("theme_3ds") or {}
+                        ov = Path((c3.get("bottom_image_override") if sim == "3ds_bot" else c3.get("top_image_override")) or "")
+                        prev3 = Path((proj.get("build") or {}).get("preview_3ds_path") or "")
+                        cand = prev3.parent / ("bottom.png" if sim == "3ds_bot" else "top.png") if prev3.is_file() else None
+                        if ov.is_file():
+                            raw_png = ov
+                        elif cand and cand.is_file():
+                            raw_png = cand
+                        elif prev3.is_file():
+                            raw_png = prev3
+                        if not raw_png or not raw_png.is_file():
+                            self._send_json({"error": "No source video or image for frame preview"}, 404)
+                            return
+                        src_tag = f"{raw_png}:{raw_png.stat().st_mtime_ns}"
 
-                    if sim == "raw" and not crop_sub:
-                        key = hashlib.md5(f"{vp}:{t_sec:.2f}:{max_w}x{max_h}".encode()).hexdigest()
-                        out_png = CACHE_DIR / f"frame_{key}.png"
-                        if not out_png.exists():
-                            extract_frame(vp, t_sec, out_png, max_w, max_h)
-                        self._send_file(out_png, cache_sec=3600)
+                    if sim == "raw" and not crop_sub and ox == 0.0 and oy == 0.0 and zm == 1.0:
+                        if vp.is_file():
+                            key = hashlib.md5(f"{vp}:{t_sec:.2f}:{max_w}x{max_h}".encode()).hexdigest()
+                            out_png = CACHE_DIR / f"frame_{key}.png"
+                            if not out_png.exists():
+                                extract_frame(vp, t_sec, out_png, max_w, max_h)
+                            self._send_file(out_png, cache_sec=3600)
+                        else:
+                            self._send_file(raw_png, cache_sec=300)
                         return
 
                     sim_key = hashlib.md5(
-                        f"{vp}:{t_sec:.2f}:{sim}:{crop_sub}:{res_str}:{dark_hex}:{acc_hex}".encode()
+                        f"{src_tag}:{sim}:{crop_sub}:{ox:.1f}:{oy:.1f}:{zm:.2f}:{res_str}:{dark_hex}:{acc_hex}".encode()
                     ).hexdigest()
                     sim_png = CACHE_DIR / f"sim_{sim_key}.png"
                     if not sim_png.exists():
@@ -385,11 +419,19 @@ class StudioHandler(BaseHTTPRequestHandler):
 
                         with Image.open(raw_png) as src_im:
                             im = src_im.convert("RGB")
+                        if raw_png.name == "top.png" and im.size == (512, 256):
+                            im = im.crop((0, 0, 400, 240))
+                        elif raw_png.name == "top.png" and im.size == (1024, 256):
+                            im = im.crop((0, 0, 1008, 240))
+                        elif raw_png.name == "bottom.png" and im.size == (512, 256):
+                            im = im.crop((0, 0, 320, 240))
+                        elif raw_png.name == "preview.png" and im.height >= 480:
+                            im = im.crop((40, 240, 360, 480)) if sim == "3ds_bot" else im.crop((0, 0, 400, 240))
                         if crop_sub:
                             im = _crop_subtitle_band(im)
 
                         if sim == "3ds_top":
-                            im = ImageOps.fit(im, (400, 240), method=Image.Resampling.LANCZOS)
+                            im = fit_with_transform(im, 400, 240, ox, oy, zm, _hex_to_rgb(dark_hex))
                             # Exact 3DS body_LZ.bin RGB565 quantization simulation
                             arr = np.asarray(im, dtype=np.uint8).copy()
                             arr[:, :, 0] = (arr[:, :, 0] & 0xF8) | (arr[:, :, 0] >> 5)
@@ -397,8 +439,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                             arr[:, :, 2] = (arr[:, :, 2] & 0xF8) | (arr[:, :, 2] >> 5)
                             im = Image.fromarray(arr)
                         elif sim == "3ds_bot":
-                            im = ImageOps.fit(im, (320, 240), method=Image.Resampling.LANCZOS)
-                            im = _veil_bottom(im, _hex_to_rgb(dark_hex), _hex_to_rgb(acc_hex))
+                            im = fit_with_transform(im, 320, 240, ox, oy, zm, _hex_to_rgb(dark_hex))
+                            if vp.is_file():
+                                im = _veil_bottom(im, _hex_to_rgb(dark_hex), _hex_to_rgb(acc_hex))
                             arr = np.asarray(im, dtype=np.uint8).copy()
                             arr[:, :, 0] = (arr[:, :, 0] & 0xF8) | (arr[:, :, 0] >> 5)
                             arr[:, :, 1] = (arr[:, :, 1] & 0xFC) | (arr[:, :, 1] >> 6)

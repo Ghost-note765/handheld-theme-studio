@@ -109,11 +109,56 @@ def _make_ambient_wings(
     return canvas
 
 
+def fit_with_transform(
+    im: Image.Image,
+    target_w: int,
+    target_h: int,
+    offset_x: float = 0.0,
+    offset_y: float = 0.0,
+    zoom: float = 1.0,
+    bg_rgb: Tuple[int, int, int] = (12, 10, 28),
+) -> Image.Image:
+    """Scale & position image into (target_w, target_h) honoring X/Y (-100..100) and zoom (1.0..2.5)."""
+    src = im.convert("RGB")
+    ox = max(-100.0, min(100.0, float(offset_x or 0.0)))
+    oy = max(-100.0, min(100.0, float(offset_y or 0.0)))
+    zm = max(1.0, min(2.5, float(zoom or 1.0)))
+
+    base_scale = max(target_w / max(1, src.width), target_h / max(1, src.height))
+    s = base_scale * zm
+    sw = max(1, int(round(src.width * s)))
+    sh = max(1, int(round(src.height * s)))
+    scaled = src.resize((sw, sh), Image.Resampling.LANCZOS)
+
+    # Extra slack available beyond target box; also allow nudging up to ±35% of target size with blurred ambient backdrop
+    ex = max(0.0, (sw - target_w) / 2.0)
+    ey = max(0.0, (sh - target_h) / 2.0)
+    dx = int(round((ox / 100.0) * max(ex, target_w * 0.35)))
+    dy = int(round((oy / 100.0) * max(ey, target_h * 0.35)))
+
+    px = int(round((target_w - sw) / 2.0)) + dx
+    py = int(round((target_h - sh) / 2.0)) + dy
+
+    if px <= 0 and py <= 0 and px + sw >= target_w and py + sh >= target_h:
+        return scaled.crop((-px, -py, -px + target_w, -py + target_h))
+
+    # Exposed edge: paint soft darkened ambient blur backdrop behind the shifted image
+    bg = ImageOps.fit(src, (target_w, target_h), method=Image.Resampling.BILINEAR)
+    bg = bg.filter(ImageFilter.GaussianBlur(radius=14))
+    bg_arr = np.asarray(bg, dtype=np.float32) * 0.55 + np.array(bg_rgb, dtype=np.float32) * 0.45
+    canvas = Image.fromarray(np.clip(bg_arr, 0, 255).astype(np.uint8), "RGB")
+    canvas.paste(scaled, (px, py))
+    return canvas
+
+
 def compose_slowscroll_panorama(
     frames_rgb: List[Image.Image],
     style: str = "triptych",
     feather_px: int = 48,
     dark_rgb: Tuple[int, int, int] = (12, 10, 28),
+    offset_x: float = 0.0,
+    offset_y: float = 0.0,
+    zoom: float = 1.0,
 ) -> Image.Image:
     """Compose a seamless 1008x240 3DS SlowScroll top panorama from 1 or 3 scenes."""
     pan_w, pan_h = 1008, 240
@@ -121,14 +166,14 @@ def compose_slowscroll_panorama(
         return Image.new("RGB", (pan_w, pan_h), dark_rgb)
     first = frames_rgb[0].convert("RGB")
     if first.width / max(1, first.height) >= 3.0 and len(frames_rgb) == 1:
-        return ImageOps.fit(first, (pan_w, pan_h), method=Image.Resampling.LANCZOS)
+        return fit_with_transform(first, pan_w, pan_h, offset_x, offset_y, zoom, dark_rgb)
 
     if style == "triptych" and len(frames_rgb) >= 3:
         fpx = max(8, min(96, int(feather_px)))
         seg_w = pan_w // 3  # 336
-        p0 = ImageOps.fit(frames_rgb[0].convert("RGB"), (seg_w + fpx, pan_h), method=Image.Resampling.LANCZOS)
-        p1 = ImageOps.fit(frames_rgb[1].convert("RGB"), (seg_w + fpx * 2, pan_h), method=Image.Resampling.LANCZOS)
-        p2 = ImageOps.fit(frames_rgb[2].convert("RGB"), (seg_w + fpx, pan_h), method=Image.Resampling.LANCZOS)
+        p0 = fit_with_transform(frames_rgb[0], seg_w + fpx, pan_h, offset_x, offset_y, zoom, dark_rgb)
+        p1 = fit_with_transform(frames_rgb[1], seg_w + fpx * 2, pan_h, offset_x, offset_y, zoom, dark_rgb)
+        p2 = fit_with_transform(frames_rgb[2], seg_w + fpx, pan_h, offset_x, offset_y, zoom, dark_rgb)
 
         canvas = Image.new("RGB", (pan_w, pan_h), dark_rgb)
         canvas.paste(p0, (0, 0))
@@ -152,7 +197,7 @@ def compose_slowscroll_panorama(
         return canvas
 
     # Single-frame smooth mirrored ambient extension
-    tile = ImageOps.fit(first, (428, pan_h), method=Image.Resampling.LANCZOS)
+    tile = fit_with_transform(first, 428, pan_h, offset_x, offset_y, zoom, dark_rgb)
     tile_flip = ImageOps.mirror(tile)
     pan = Image.new("RGB", (pan_w, pan_h), dark_rgb)
     pan.paste(tile, (0, 0))
@@ -389,14 +434,21 @@ def build_3ds_theme(
     vid_path = Path(src.get("video_path") or "")
 
     if not top_src_path.is_file():
-        if not vid_path.is_file():
+        prev_existing = Path((proj.get("build") or {}).get("preview_3ds_path") or "")
+        if not vid_path.is_file() and prev_existing.is_file() and (prev_existing.parent / "top.png").is_file():
+            top_src_path = prev_existing.parent / "top.png"
+        elif not vid_path.is_file():
             raise RuntimeError("No source video or top image available for 3DS build")
-        top_src_path = bdir / "raw_top.png"
-        _log(f"Extracting 3DS Top frame @ {cfg.get('top_time_sec', 15.0):.1f}s...")
-        extract_frame(vid_path, float(cfg.get("top_time_sec", 15.0)), top_src_path, 1280, 720)
+        else:
+            top_src_path = bdir / "raw_top.png"
+            _log(f"Extracting 3DS Top frame @ {cfg.get('top_time_sec', 15.0):.1f}s...")
+            extract_frame(vid_path, float(cfg.get("top_time_sec", 15.0)), top_src_path, 1280, 720)
 
     if not bot_src_path.is_file():
-        if not vid_path.is_file():
+        prev_existing = Path((proj.get("build") or {}).get("preview_3ds_path") or "")
+        if not vid_path.is_file() and prev_existing.is_file() and (prev_existing.parent / "bottom.png").is_file():
+            bot_src_path = prev_existing.parent / "bottom.png"
+        elif not vid_path.is_file():
             bot_src_path = top_src_path
         else:
             bot_src_path = bdir / "raw_bottom.png"
@@ -405,6 +457,13 @@ def build_3ds_theme(
 
     top_im_raw = Image.open(top_src_path).convert("RGB")
     bot_im_raw = Image.open(bot_src_path).convert("RGB")
+    # If falling back to already-padded 512x256/1024x256 built textures, crop active region cleanly
+    if top_src_path.name == "top.png" and top_im_raw.size == (512, 256):
+        top_im_raw = top_im_raw.crop((0, 0, 412, 240))
+    elif top_src_path.name == "top.png" and top_im_raw.size == (1024, 256):
+        top_im_raw = top_im_raw.crop((0, 0, 1008, 240))
+    if bot_src_path.name == "bottom.png" and bot_im_raw.size == (512, 256):
+        bot_im_raw = bot_im_raw.crop((0, 0, 320, 240))
 
     if cfg.get("top_crop_subtitle"):
         top_im_raw = _crop_subtitle_band(top_im_raw)
@@ -413,33 +472,45 @@ def build_3ds_theme(
 
     mode = cfg.get("mode", "slowscroll")
     hinge_gap = int(cfg.get("hinge_gap_px", 56))
+    top_ox = float(cfg.get("top_offset_x", 0.0) or 0.0)
+    top_oy = float(cfg.get("top_offset_y", 0.0) or 0.0)
+    top_zm = float(cfg.get("top_zoom", 1.0) or 1.0)
+    bot_ox = float(cfg.get("bottom_offset_x", 0.0) or 0.0)
+    bot_oy = float(cfg.get("bottom_offset_y", 0.0) or 0.0)
+    bot_zm = float(cfg.get("bottom_zoom", 1.0) or 1.0)
 
     if mode == "portrait_hinge":
-        # Continuous dual-screen vertical portrait with physical hinge gap
+        # Continuous dual-screen vertical portrait with physical hinge gap & X/Y/Zoom framing
         total_h = 240 + hinge_gap + 240
-        src_p = top_im_raw
-        # Scale so vertical portrait fills cleanly across top + hinge + bottom
-        scale = total_h / src_p.height
-        new_w = max(220, min(400, int(round(src_p.width * scale))))
-        resized = src_p.resize((new_w, total_h), Image.Resampling.LANCZOS)
-        top_core = resized.crop((0, 0, new_w, 240))
-        bot_core = resized.crop((0, 240 + hinge_gap, new_w, total_h))
-
-        top_412 = _make_ambient_wings(src_p, top_core, 412, accent_rgb, dark_rgb)
-        if bot_core.width >= 320:
-            bx = (bot_core.width - 320) // 2
-            bot_320 = bot_core.crop((bx, 0, bx + 320, 240))
+        if top_src_path != bot_src_path and top_src_path.name == "top.png":
+            # Existing built top/bottom split textures: transform each directly
+            top_412 = fit_with_transform(top_im_raw, 412, 240, top_ox, top_oy, top_zm, dark_rgb)
+            bot_320 = fit_with_transform(bot_im_raw, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb)
         else:
-            bot_320 = _make_ambient_wings(src_p, bot_core, 320, accent_rgb, dark_rgb)
-        bot_320 = _veil_bottom(bot_320, dark_rgb, accent_rgb, alpha=0.14)
+            src_p = top_im_raw
+            scale = total_h / max(1, src_p.height)
+            new_w = max(220, min(400, int(round(src_p.width * scale))))
+            framed = fit_with_transform(src_p, new_w, total_h, top_ox, top_oy, top_zm, dark_rgb)
+            top_core = framed.crop((0, 0, new_w, 240))
+            bot_core = framed.crop((0, 240 + hinge_gap, new_w, total_h))
+
+            top_412 = _make_ambient_wings(src_p, top_core, 412, accent_rgb, dark_rgb)
+            if bot_core.width >= 320:
+                bx = (bot_core.width - 320) // 2
+                bot_320 = bot_core.crop((bx, 0, bx + 320, 240))
+            else:
+                bot_320 = _make_ambient_wings(src_p, bot_core, 320, accent_rgb, dark_rgb)
+            if bot_ox != 0.0 or bot_oy != 0.0 or bot_zm != 1.0:
+                bot_320 = fit_with_transform(bot_320, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb)
+            bot_320 = _veil_bottom(bot_320, dark_rgb, accent_rgb, alpha=0.14)
         top_tex = _pad_pow2(top_412, 512, 256)
         bot_tex = _pad_pow2(bot_320, 512, 256)
         top_400_prev = top_412.crop((0, 0, 400, 240))
         top_frame_type = "single"
         bot_frame_type = "single"
     elif mode == "single":
-        top_412 = ImageOps.fit(top_im_raw, (412, 240), method=Image.Resampling.LANCZOS)
-        bot_320 = _veil_bottom(ImageOps.fit(bot_im_raw, (320, 240), method=Image.Resampling.LANCZOS), dark_rgb, accent_rgb)
+        top_412 = fit_with_transform(top_im_raw, 412, 240, top_ox, top_oy, top_zm, dark_rgb)
+        bot_320 = _veil_bottom(fit_with_transform(bot_im_raw, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb), dark_rgb, accent_rgb)
         top_tex = _pad_pow2(top_412, 512, 256)
         bot_tex = _pad_pow2(bot_320, 512, 256)
         top_400_prev = top_412.crop((0, 0, 400, 240))
@@ -464,8 +535,16 @@ def build_3ds_theme(
                 if cfg.get("top_crop_subtitle"):
                     im_i = _crop_subtitle_band(im_i)
                 pan_frames.append(im_i)
-        pan = compose_slowscroll_panorama(pan_frames, style=pan_style, feather_px=48, dark_rgb=dark_rgb)
-        bot_320 = _veil_bottom(ImageOps.fit(bot_im_raw, (320, 240), method=Image.Resampling.LANCZOS), dark_rgb, accent_rgb)
+        pan = compose_slowscroll_panorama(
+            pan_frames,
+            style=pan_style,
+            feather_px=48,
+            dark_rgb=dark_rgb,
+            offset_x=top_ox,
+            offset_y=top_oy,
+            zoom=top_zm,
+        )
+        bot_320 = _veil_bottom(fit_with_transform(bot_im_raw, 320, 240, bot_ox, bot_oy, bot_zm, dark_rgb), dark_rgb, accent_rgb)
         top_tex = _pad_pow2(pan, 1024, 256)
         bot_tex = _pad_pow2(bot_320, 512, 256)
         top_400_prev = pan.crop((0, 0, 400, 240))
