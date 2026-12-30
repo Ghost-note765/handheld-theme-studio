@@ -139,12 +139,17 @@
   }
 
   async function selectProject(pid) {
-    const data = await api(`/api/projects/${encodeURIComponent(pid)}`);
-    state.currentId = pid;
-    state.current = data.project;
-    $("window-title").textContent = `Handheld Theme Studio — ${state.current.title || state.current.id}`;
-    renderDrawer();
-    renderCurrentProject();
+    try {
+      const data = await api(`/api/projects/${encodeURIComponent(pid)}`);
+      state.currentId = pid;
+      state.current = data.project;
+      $("window-title").textContent = `Handheld Theme Studio — ${state.current.title || state.current.id}`;
+      renderDrawer();
+      renderCurrentProject();
+      setStatus(`已切换主题：${state.current.title || state.current.id}`);
+    } catch (e) {
+      setStatus(`切换失败（本地服务未响应，请双击 Handheld Theme Studio.app）：${e.message}`);
+    }
   }
 
   function renderCurrentProject() {

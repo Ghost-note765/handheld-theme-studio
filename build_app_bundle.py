@@ -148,19 +148,26 @@ URL="http://127.0.0.1:${{PORT}}"
 LOG_FILE="${{STUDIO_DIR}}/workspace/server.log"
 mkdir -p "${{STUDIO_DIR}}/workspace"
 
-# Check if already listening
-if ! /usr/bin/curl -sf "${{URL}}/api/status" >/dev/null 2>&1; then
-  cd "${{STUDIO_DIR}}"
-  nohup /usr/bin/python3 -m studio serve --port "${{PORT}}" >>"${{LOG_FILE}}" 2>&1 </dev/null &
-  for _ in $(seq 1 30); do
+# If already running, just open the browser tab and exit
+if /usr/bin/curl -sf "${{URL}}/api/status" >/dev/null 2>&1; then
+  /usr/bin/open "${{URL}}"
+  exit 0
+fi
+
+# Open browser once localhost server is ready
+(
+  for _ in $(seq 1 40); do
     if /usr/bin/curl -sf "${{URL}}/api/status" >/dev/null 2>&1; then
-      break
+      /usr/bin/open "${{URL}}"
+      exit 0
     fi
     sleep 0.2
   done
-fi
+) >/dev/null 2>&1 &
 
-/usr/bin/open "${{URL}}"
+# Keep server as foreground main process so macOS LaunchServices never reaps it
+cd "${{STUDIO_DIR}}"
+exec /usr/bin/python3 -m studio serve --port "${{PORT}}" >>"${{LOG_FILE}}" 2>&1
 """
     launch_path = macos_dir / "launch"
     launch_path.write_text(launch_sh, encoding="utf-8")
