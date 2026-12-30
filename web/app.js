@@ -232,14 +232,20 @@
     const hasVideo = !!p.source?.video_path;
     $("sld-3ds-top").disabled = !hasVideo;
     $("sld-3ds-bot").disabled = !hasVideo;
+    $("num-3ds-top").disabled = !hasVideo;
+    $("num-3ds-bot").disabled = !hasVideo;
     $("sld-3ds-top").title = hasVideo ? "拖动实时预览上屏帧" : "静态图片主题，无视频时间轴";
     $("sld-3ds-bot").title = hasVideo ? "拖动实时预览下屏帧" : "静态图片主题，无视频时间轴";
     $("sld-3ds-top").max = dur;
     $("sld-3ds-bot").max = dur;
-    $("sld-3ds-top").value = c3.top_time_sec || 15;
-    $("sld-3ds-bot").value = c3.bottom_time_sec || 45;
-    $("lbl-3ds-top").textContent = `${Number(c3.top_time_sec || 15).toFixed(1)}s`;
-    $("lbl-3ds-bot").textContent = `${Number(c3.bottom_time_sec || 45).toFixed(1)}s`;
+    $("num-3ds-top").max = dur;
+    $("num-3ds-bot").max = dur;
+    const tTopVal = Math.min(dur, Number(c3.top_time_sec || 15));
+    const tBotVal = Math.min(dur, Number(c3.bottom_time_sec || 45));
+    $("sld-3ds-top").value = tTopVal.toFixed(1);
+    $("sld-3ds-bot").value = tBotVal.toFixed(1);
+    $("num-3ds-top").value = tTopVal.toFixed(1);
+    $("num-3ds-bot").value = tBotVal.toFixed(1);
     $("chk-3ds-top-sub").checked = !!c3.top_crop_subtitle;
     $("chk-3ds-bot-sub").checked = !!c3.bottom_crop_subtitle;
     $("chk-3ds-bgm").checked = c3.bgm_enabled !== false;
@@ -679,21 +685,19 @@
         if (save) persistCurrent();
       }
 
-      // Moving In keeps current duration and previews In frame live
+      // Moving In keeps stored clip duration (safe even on click-jump!) and previews In frame live
+      const getKeepDur = () => Math.max(0.8, Math.min(8.0, Number(pg.duration_sec || defaultDur)));
       inSld.oninput = () => {
-        const curDur = Math.max(0.8, Math.min(8.0, Number(outNum.value) - Number(pg.start_sec || startVal)));
         const ns = Number(inSld.value);
-        syncIO(ns, ns + curDur, ns, false, false);
+        syncIO(ns, ns + getKeepDur(), ns, false, false);
       };
       inSld.onchange = () => {
-        const curDur = Math.max(0.8, Math.min(8.0, Number(outNum.value) - Number(inSld.value)));
         const ns = Number(inSld.value);
-        syncIO(ns, ns + curDur, ns, true, true);
+        syncIO(ns, ns + getKeepDur(), ns, true, true);
       };
       inNum.onchange = () => {
-        const curDur = Math.max(0.8, Math.min(8.0, Number(outNum.value) - Number(pg.start_sec || startVal)));
         const ns = Number(inNum.value);
-        syncIO(ns, ns + curDur, ns, true, true);
+        syncIO(ns, ns + getKeepDur(), ns, true, true);
       };
 
       // Moving Out adjusts clip length (0.8s..8.0s) and previews Out frame live!
@@ -815,10 +819,15 @@
     renderFleet();
   }
 
+  async function saveConsolesFleet() {
+    await api("/api/consoles", { method: "POST", body: JSON.stringify({ consoles: state.consoles }) });
+    setStatus("掌机舰队配置已保存");
+  }
+
   function renderFleet() {
     const tbody = $("fleet-tbody");
     tbody.innerHTML = "";
-    state.consoles.forEach((c) => {
+    state.consoles.forEach((c, idx) => {
       const pr = state.probeResults[c.id];
       let statusHtml = `<span class="pill-tag"><span class="led led-off"></span>未探测</span>`;
       let detailHtml = `<span style="color:#666;">点击「扫描在线状态」检查 FTP 与系统目录</span>`;
@@ -842,14 +851,36 @@
       }
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td><input type="checkbox" ${c.enabled ? "checked" : ""} /></td>
-        <td><strong>${escapeHtml(c.name)}</strong></td>
-        <td><span class="pill-tag">${c.platform.toUpperCase()}</span></td>
-        <td style="font-family:var(--aqua-mono);">${escapeHtml(c.host)}:${c.port}</td>
+        <td><input type="checkbox" data-c-en ${c.enabled ? "checked" : ""} /></td>
+        <td><input class="aqua-input" data-c-name style="width:128px; height:20px; font-size:11.5px;" value="${escapeHtml(c.name)}" /></td>
+        <td>
+          <select class="aqua-select" data-c-plat style="width:64px; height:20px; font-size:11px; padding-right:20px;">
+            <option value="3ds" ${c.platform === "3ds" ? "selected" : ""}>3DS</option>
+            <option value="psv" ${c.platform === "psv" ? "selected" : ""}>PSV</option>
+          </select>
+        </td>
+        <td style="white-space:nowrap;">
+          <input class="aqua-input" data-c-host style="width:118px; height:20px; font-family:var(--aqua-mono); font-size:11.5px;" value="${escapeHtml(c.host)}" /> :
+          <input type="number" class="aqua-input" data-c-port style="width:54px; height:20px; font-family:var(--aqua-mono); font-size:11.5px;" value="${c.port}" />
+        </td>
         <td>${statusHtml}</td>
-        <td>${detailHtml}</td>`;
-      tr.querySelector("input").onchange = (e) => {
-        c.enabled = e.target.checked;
+        <td>${detailHtml}</td>
+        <td><button class="aqua-btn aqua-btn-small" data-c-del style="min-width:26px; padding:0 5px;" title="移除此设备">×</button></td>`;
+      tr.querySelector("[data-c-en]").onchange = (e) => { c.enabled = e.target.checked; saveConsolesFleet(); };
+      tr.querySelector("[data-c-name]").onchange = (e) => { c.name = e.target.value.trim() || c.id; saveConsolesFleet(); };
+      tr.querySelector("[data-c-plat]").onchange = (e) => {
+        c.platform = e.target.value;
+        if (c.platform === "psv" && Number(c.port) === 5000) c.port = 1337;
+        if (c.platform === "3ds" && Number(c.port) === 1337) c.port = 5000;
+        saveConsolesFleet();
+        renderFleet();
+      };
+      tr.querySelector("[data-c-host]").onchange = (e) => { c.host = e.target.value.trim(); saveConsolesFleet(); };
+      tr.querySelector("[data-c-port]").onchange = (e) => { c.port = Number(e.target.value || (c.platform === "psv" ? 1337 : 5000)); saveConsolesFleet(); };
+      tr.querySelector("[data-c-del]").onclick = async () => {
+        state.consoles.splice(idx, 1);
+        await saveConsolesFleet();
+        renderFleet();
       };
       tbody.appendChild(tr);
     });
@@ -1101,16 +1132,82 @@
         await refreshProjects(state.currentId);
       });
     };
+    $("btn-drawer-del").onclick = () => {
+      if (!state.current) return;
+      const pid = state.current.id;
+      const title = state.current.title || pid;
+      openSheet({
+        icon: ICON_CAUTION,
+        title: `确定删除项目「${title}」？`,
+        desc: "仅删除工作站内的项目配置与临时构建缓存，不会删掉你外部原始视频文件，也不会动掌机里已装的主题。",
+        buttons: [
+          { label: "取消", onClick: closeSheet },
+          {
+            label: "删除项目",
+            primary: true,
+            onClick: async () => {
+              closeSheet();
+              await api(`/api/projects/${encodeURIComponent(pid)}`, { method: "DELETE" });
+              state.currentId = null;
+              state.current = null;
+              await refreshProjects();
+              setStatus(`已删除项目 ${pid}`);
+            },
+          },
+        ],
+      });
+    };
     $("btn-menu-new").onclick = openNewThemeSheet;
 
-    const doImport = async () => {
-      setStatus("正在扫描并索引现有 3DS + PSV 主题库…");
-      const res = await api("/api/import-existing", { method: "POST", body: JSON.stringify({ overwrite: false }) });
-      await refreshProjects();
-      setStatus(`导入完成：新增 ${res.count} 套，跳过 ${res.skipped.length} 套`);
+    const doImport = () => {
+      openSheet({
+        icon: ICON_APP,
+        title: "从本地文件夹导入已有 3DS / PSV 主题",
+        desc: "输入存放 3DS (*.zip) 或 PSV (含 theme.xml 的文件夹) 的本地目录路径，留空则扫描环境变量 HTS_IMPORT_DIR。",
+        html: `<div class="form-row"><label style="width:86px;">目录路径：</label><input class="aqua-input flex-1" id="sh-imp-dir" placeholder="/path/to/themes 或 D:\\3DS_Themes" /></div>`,
+        buttons: [
+          { label: "取消", onClick: closeSheet },
+          {
+            label: "开始扫描导入",
+            primary: true,
+            onClick: async () => {
+              const dir = $("sh-imp-dir").value.trim();
+              closeSheet();
+              setStatus("正在扫描并索引本地主题库…");
+              const res = await api("/api/import-existing", {
+                method: "POST",
+                body: JSON.stringify({ source_dir: dir, overwrite: false }),
+              });
+              await refreshProjects();
+              setStatus(res.count ? `导入完成：新增 ${res.count} 套，跳过 ${res.skipped.length} 套` : (res.note || "未发现可导入的新主题"));
+            },
+          },
+        ],
+      });
     };
     $("tb-import").onclick = doImport;
     $("btn-menu-import").onclick = doImport;
+
+    $("btn-add-console").onclick = async () => {
+      state.consoles.push({
+        id: `dev_${Date.now().toString(36)}`,
+        name: "新 3DS / PSV",
+        platform: "3ds",
+        host: "192.168.1.100",
+        port: 5000,
+        id0_hint: "",
+        enabled: true,
+      });
+      await saveConsolesFleet();
+      renderFleet();
+    };
+
+    // Global keyboard UX: Esc closes open Aqua Sheet
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && $("sheet-backdrop").classList.contains("open")) {
+        closeSheet();
+      }
+    });
 
     $("tb-save").onclick = async () => { await persistCurrent(); setStatus("项目配置已保存至 project.json"); };
     $("btn-save-meta").onclick = async () => { await persistCurrent(); setStatus("主题信息已保存"); };
@@ -1152,41 +1249,46 @@
       $("lbl-3ds-hinge").textContent = `${$("sld-3ds-hinge").value}px`;
       update3dsPreviewImages();
     };
-    $("sld-3ds-top").oninput = () => {
-      const t = Number($("sld-3ds-top").value);
-      $("lbl-3ds-top").textContent = `${t.toFixed(1)}s`;
-      if (state.current?.source?.video_path) {
-        state.live3dsTop = true;
-        scrub3dsTop(build3dsFrameUrl(state.current.id, t, "top"), false);
+    $("sld-3ds-hinge").onchange = () => persistCurrent();
+    $("sel-3ds-mode").onchange = () => persistCurrent();
+    $("chk-3ds-enabled").onchange = () => persistCurrent();
+    $("chk-3ds-bgm").onchange = () => persistCurrent();
+    $("chk-3ds-reuse-bgm").onchange = () => persistCurrent();
+
+    function apply3dsTime(which, val, immediate, save) {
+      const t = Math.max(0, Number(val || 0));
+      if (which === "top") {
+        $("sld-3ds-top").value = t.toFixed(1);
+        $("num-3ds-top").value = t.toFixed(1);
+        if (state.current?.source?.video_path) {
+          state.live3dsTop = true;
+          scrub3dsTop(build3dsFrameUrl(state.current.id, t, "top"), immediate);
+        }
+      } else {
+        $("sld-3ds-bot").value = t.toFixed(1);
+        $("num-3ds-bot").value = t.toFixed(1);
+        if (state.current?.source?.video_path) {
+          state.live3dsBot = true;
+          scrub3dsBot(build3dsFrameUrl(state.current.id, t, "bot"), immediate);
+        }
       }
-    };
-    $("sld-3ds-top").onchange = () => {
-      if (state.current?.source?.video_path) {
-        state.live3dsTop = true;
-        scrub3dsTop(build3dsFrameUrl(state.current.id, $("sld-3ds-top").value, "top"), true);
-      }
-    };
-    $("sld-3ds-bot").oninput = () => {
-      const t = Number($("sld-3ds-bot").value);
-      $("lbl-3ds-bot").textContent = `${t.toFixed(1)}s`;
-      if (state.current?.source?.video_path) {
-        state.live3dsBot = true;
-        scrub3dsBot(build3dsFrameUrl(state.current.id, t, "bot"), false);
-      }
-    };
-    $("sld-3ds-bot").onchange = () => {
-      if (state.current?.source?.video_path) {
-        state.live3dsBot = true;
-        scrub3dsBot(build3dsFrameUrl(state.current.id, $("sld-3ds-bot").value, "bot"), true);
-      }
-    };
+      if (save) persistCurrent();
+    }
+    $("sld-3ds-top").oninput = () => apply3dsTime("top", $("sld-3ds-top").value, false, false);
+    $("sld-3ds-top").onchange = () => apply3dsTime("top", $("sld-3ds-top").value, true, true);
+    $("num-3ds-top").onchange = () => apply3dsTime("top", $("num-3ds-top").value, true, true);
+    $("sld-3ds-bot").oninput = () => apply3dsTime("bot", $("sld-3ds-bot").value, false, false);
+    $("sld-3ds-bot").onchange = () => apply3dsTime("bot", $("sld-3ds-bot").value, true, true);
+    $("num-3ds-bot").onchange = () => apply3dsTime("bot", $("num-3ds-bot").value, true, true);
     $("chk-3ds-top-sub").onchange = () => {
       if (state.current?.source?.video_path) state.live3dsTop = true;
       update3dsPreviewImages();
+      persistCurrent();
     };
     $("chk-3ds-bot-sub").onchange = () => {
       if (state.current?.source?.video_path) state.live3dsBot = true;
       update3dsPreviewImages();
+      persistCurrent();
     };
     $("sel-3ds-panel-filter").onchange = apply3dsFilterClasses;
     $("chk-3ds-hud").onchange = apply3dsFilterClasses;
@@ -1195,16 +1297,27 @@
       $("lbl-3ds-bgm-max").textContent = `${$("sld-3ds-bgm-max").value}s`;
       update3dsBudgetBar();
     };
+    $("sld-3ds-bgm-max").onchange = () => persistCurrent();
     $("sld-3ds-bgm-gain").oninput = () => {
       $("lbl-3ds-bgm-gain").textContent = `${Number($("sld-3ds-bgm-gain").value).toFixed(1)}dB`;
     };
+    $("sld-3ds-bgm-gain").onchange = () => persistCurrent();
 
     // PSV controls
     $("sel-psv-res").onchange = () => {
       updatePsvFluidityBar();
+      persistCurrent();
       if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
     };
-    $("sel-psv-fps").onchange = updatePsvFluidityBar;
+    $("sel-psv-fps").onchange = () => {
+      updatePsvFluidityBar();
+      persistCurrent();
+      if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
+    };
+    $("inp-psv-frames").onchange = () => persistCurrent();
+    $("chk-psv-enabled").onchange = () => persistCurrent();
+    $("chk-psv-reuse-bgm").onchange = () => persistCurrent();
+    $("sld-psv-gain").onchange = () => persistCurrent();
     $("sel-psv-panel-filter").onchange = applyPsvFilterClasses;
     $("chk-psv-hud").onchange = applyPsvFilterClasses;
     $("chk-psv-vtvsim").onchange = () => {

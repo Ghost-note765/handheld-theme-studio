@@ -253,6 +253,7 @@ def _probe_video_ffmpeg(video_path: str | Path) -> Dict[str, Any]:
             fps = float(rate_str)
     return {
         "duration": round(dur, 3),
+        "duration_sec": round(dur, 3),
         "width": w,
         "height": h,
         "fps": round(fps, 3),
@@ -384,7 +385,10 @@ def probe_video(video_path: str | Path) -> Dict[str, Any]:
     )
     if res.returncode != 0:
         raise RuntimeError(f"probe_video failed: {res.stderr.strip()}")
-    return json.loads(res.stdout.strip())
+    info = json.loads(res.stdout.strip())
+    if "duration" in info and "duration_sec" not in info:
+        info["duration_sec"] = round(float(info["duration"]), 3)
+    return info
 
 
 def extract_frame(

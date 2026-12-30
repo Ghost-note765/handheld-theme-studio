@@ -207,6 +207,15 @@ class StudioHandler(BaseHTTPRequestHandler):
                     self._send_json({"error": f"Project {pid} not found"}, 404)
                     return
                 if len(parts) == 3:
+                    # Auto-probe video duration/dimensions once if missing so timeline sliders match exact length
+                    vp_str = (proj.get("source") or {}).get("video_path") or ""
+                    if vp_str and not proj["source"].get("duration_sec") and Path(vp_str).is_file():
+                        try:
+                            pmeta = probe_video(vp_str)
+                            proj["source"].update(pmeta)
+                            save_project(proj)
+                        except Exception:
+                            pass
                     self._send_json({"project": proj})
                     return
                 if len(parts) == 4 and parts[3] == "clip_preview":
@@ -497,7 +506,8 @@ class StudioHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/import-existing":
-                res = import_existing_library(overwrite=bool(body.get("overwrite", False)))
+                src_dir = (body.get("source_dir") or "").strip() or None
+                res = import_existing_library(source_dir=src_dir, overwrite=bool(body.get("overwrite", False)))
                 self._send_json(res)
                 return
 

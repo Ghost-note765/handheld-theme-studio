@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
-  <link rel="stylesheet" href="/aqua.css?v=1.0.6" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.7" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -35,6 +35,7 @@
           <span class="drawer-title">主题库 (<span id="drawer-count">0</span>)</span>
           <div style="display:flex; gap:4px;">
             <button class="aqua-btn aqua-btn-small" id="btn-drawer-validate-all" title="并行安检全部主题">全检</button>
+            <button class="aqua-btn aqua-btn-small" id="btn-drawer-del" title="删除当前选中项目">删</button>
             <button class="aqua-btn aqua-btn-small" id="btn-drawer-new">+ 新建</button>
           </div>
         </div>
@@ -282,13 +283,15 @@
                   </div>
                   <div class="form-row">
                     <label>上屏时间点：</label>
-                    <input type="range" class="aqua-slider flex-1" id="sld-3ds-top" min="0" max="240" step="0.5" value="15" />
-                    <span style="width:52px; font-family:var(--aqua-mono); font-size:11.5px;" id="lbl-3ds-top">15.0s</span>
+                    <input type="range" class="aqua-slider flex-1" id="sld-3ds-top" min="0" max="240" step="0.1" value="15" />
+                    <input type="number" class="psv-num-box" id="num-3ds-top" min="0" max="240" step="0.1" value="15.0" />
+                    <span style="font-size:11px; color:#555;">s</span>
                   </div>
                   <div class="form-row">
                     <label>下屏时间点：</label>
-                    <input type="range" class="aqua-slider flex-1" id="sld-3ds-bot" min="0" max="240" step="0.5" value="45" />
-                    <span style="width:52px; font-family:var(--aqua-mono); font-size:11.5px;" id="lbl-3ds-bot">45.0s</span>
+                    <input type="range" class="aqua-slider flex-1" id="sld-3ds-bot" min="0" max="240" step="0.1" value="45" />
+                    <input type="number" class="psv-num-box" id="num-3ds-bot" min="0" max="240" step="0.1" value="45.0" />
+                    <span style="font-size:11px; color:#555;">s</span>
                   </div>
                   <div class="form-row">
                     <label>防字幕裁切：</label>
@@ -434,6 +437,7 @@
               <div class="aqua-group-title">
                 <span>掌机舰队状态（并行 FTP 探测 · 3DS ID0 / extdata 核验 · PSV app.db 体检）</span>
                 <div style="display:flex; gap:8px;">
+                  <button class="aqua-btn" id="btn-add-console">+ 新增掌机</button>
                   <button class="aqua-btn" id="btn-probe-fleet">扫描在线状态</button>
                   <button class="aqua-btn aqua-btn-primary" id="btn-deploy-current">推送当前主题到选中掌机</button>
                 </div>
@@ -441,12 +445,13 @@
               <table class="aqua-table">
                 <thead>
                   <tr>
-                    <th style="width:36px;">选</th>
-                    <th>设备名称</th>
-                    <th>平台</th>
-                    <th>IP : 端口</th>
-                    <th>在线状态</th>
+                    <th style="width:34px;">选</th>
+                    <th style="width:140px;">设备名称</th>
+                    <th style="width:68px;">平台</th>
+                    <th style="width:200px;">IP : 端口（可直接改）</th>
+                    <th style="width:74px;">状态</th>
                     <th>硬件预检（3DS ID0 / extdata · PSV app.db）</th>
+                    <th style="width:38px;">删</th>
                   </tr>
                 </thead>
                 <tbody id="fleet-tbody"></tbody>
@@ -500,6 +505,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.7"></script>
+  <script src="/app.js?v=1.0.8"></script>
 </body>
 </html>
