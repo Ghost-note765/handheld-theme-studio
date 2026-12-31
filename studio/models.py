@@ -35,9 +35,15 @@ DEFAULT_PSV_BUBBLES: Dict[str, Any] = {
     "hue_shift": 0,           # -180 .. +180 deg
     "saturation": 100,        # 0 .. 200 %
     "brightness": 100,        # 40 .. 160 %
-    "tint_mode": "hsv",       # hsv | duotone | mono_tint
+    "tint_mode": "hsv",       # hsv | harmonize | gradient | duotone | mono_tint
     "tint_color": "#33ffcc",
     "tint_dark": "#101224",
+    "grad_color1": "#38b6ff",
+    "grad_color2": "#ff47c2",
+    "grad_color3": "#ffe066",
+    "grad_use3": False,
+    "grad_angle": 135,
+    "grad_style": "conic",    # conic | linear | radial
     "ring_style": "none",     # none | glossy | neon | double | pixel
     "notice_shape": "base",   # base | circle | star | heart | diamond | cat
     "page_dot_shape": "base", # base | circle | star | diamond | heart | square

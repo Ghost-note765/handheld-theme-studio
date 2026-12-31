@@ -1741,6 +1741,12 @@
     tint_mode: "hsv",
     tint_color: "#33ffcc",
     tint_dark: "#101224",
+    grad_color1: "#38b6ff",
+    grad_color2: "#ff47c2",
+    grad_color3: "#ffe066",
+    grad_use3: false,
+    grad_angle: 135,
+    grad_style: "conic",
     ring_style: "none",
     notice_shape: "base",
     page_dot_shape: "base",
@@ -1814,6 +1820,12 @@
       page_dot_shape: $("sel-psv-dot-shape")?.value || "base",
       tint_color: $("col-psv-tint")?.value || "#33ffcc",
       tint_dark: $("col-psv-dark")?.value || "#101224",
+      grad_color1: $("col-psv-g1")?.value || "#38b6ff",
+      grad_color2: $("col-psv-g2")?.value || "#ff47c2",
+      grad_color3: $("col-psv-g3")?.value || "#ffe066",
+      grad_use3: !!$("chk-psv-gu3")?.checked,
+      grad_angle: Math.round(numOr($("sld-psv-gangle")?.value, 135)),
+      grad_style: $("sel-psv-gstyle")?.value || "conic",
       bar_color: $("col-psv-bar")?.value || "#090812",
       indicator_color: $("col-psv-ind")?.value || "#33ffcc",
       notice_font_color: $("col-psv-nfont")?.value || "#ffffff",
@@ -1838,14 +1850,34 @@
       dshape: bcfg.page_dot_shape || "base",
       ind: bcfg.indicator_color || "#33ffcc",
       nglow: bcfg.notice_glow_color || "#33ffcc",
+      g1: bcfg.grad_color1 || "#38b6ff",
+      g2: bcfg.grad_color2 || "#ff47c2",
+      g3: bcfg.grad_color3 || "#ffe066",
+      gu3: bcfg.grad_use3 ? "1" : "0",
+      gang: String(Math.round(numOr(bcfg.grad_angle, 135))),
+      gstyle: bcfg.grad_style || "conic",
       v: String(state.psvBubbleRev || 0),
     });
     return `/api/projects/${encodeURIComponent(pid)}/psv_bubble?${q.toString()}`;
   }
 
+  function syncPsvGradUI(bcfg) {
+    const isGrad = (bcfg.tint_mode || "hsv") === "gradient";
+    if ($("box-psv-grad")) $("box-psv-grad").style.display = isGrad ? "block" : "none";
+    if ($("wrap-psv-g3")) $("wrap-psv-g3").style.display = bcfg.grad_use3 ? "inline-flex" : "none";
+    if ($("psv-grad-bar")) {
+      const c1 = bcfg.grad_color1 || "#38b6ff";
+      const c2 = bcfg.grad_color2 || "#ff47c2";
+      const c3 = bcfg.grad_color3 || "#ffe066";
+      const stops = bcfg.grad_use3 ? `${c1} 0%, ${c2} 50%, ${c3} 100%` : `${c1} 0%, ${c2} 100%`;
+      $("psv-grad-bar").style.background = `linear-gradient(90deg, ${stops})`;
+    }
+  }
+
   function updatePsvBubbleLiveStage(bcfg) {
     const p = state.current;
     if (!p) return;
+    syncPsvGradUI(bcfg);
     if ($("psv-prev-topbar")) $("psv-prev-topbar").style.background = bcfg.bar_color || "#090812";
     if ($("psv-prev-ind-l")) $("psv-prev-ind-l").style.color = bcfg.indicator_color || "#33ffcc";
     if ($("psv-prev-ind-r")) $("psv-prev-ind-r").style.color = bcfg.indicator_color || "#33ffcc";
@@ -1987,6 +2019,15 @@
     colorMap.forEach(([id, val]) => {
       if ($(id) && val) $(id).value = val;
     });
+
+    if ($("col-psv-g1")) $("col-psv-g1").value = b.grad_color1 || "#38b6ff";
+    if ($("col-psv-g2")) $("col-psv-g2").value = b.grad_color2 || "#ff47c2";
+    if ($("col-psv-g3")) $("col-psv-g3").value = b.grad_color3 || "#ffe066";
+    if ($("chk-psv-gu3")) $("chk-psv-gu3").checked = !!b.grad_use3;
+    if ($("sel-psv-gstyle")) $("sel-psv-gstyle").value = b.grad_style || "conic";
+    const gAng = Math.round(numOr(b.grad_angle, 135));
+    if ($("sld-psv-gangle")) $("sld-psv-gangle").value = String(gAng);
+    if ($("lbl-psv-gangle")) $("lbl-psv-gangle").textContent = `${gAng}°`;
 
     updatePsvBubbleLiveStage(b);
     const cmap = b.custom_icons || {};
@@ -4106,13 +4147,77 @@
         persistCurrent();
       };
     });
-    ["col-psv-tint", "col-psv-dark", "col-psv-bar", "col-psv-ind", "col-psv-nfont", "col-psv-nglow", "col-psv-nbg", "col-psv-nbd", "col-psv-nft"].forEach((id) => {
+    ["col-psv-tint", "col-psv-dark", "col-psv-bar", "col-psv-ind", "col-psv-nfont", "col-psv-nglow", "col-psv-nbg", "col-psv-nbd", "col-psv-nft", "col-psv-g1", "col-psv-g2", "col-psv-g3"].forEach((id) => {
       const el = $(id);
       if (!el) return;
       el.oninput = () => refreshPsvBubbleThumbs(false);
       el.onchange = () => {
         refreshPsvBubbleThumbs(true);
         persistCurrent();
+      };
+    });
+    if ($("chk-psv-gu3")) {
+      $("chk-psv-gu3").onchange = () => {
+        refreshPsvBubbleThumbs(true);
+        persistCurrent();
+      };
+    }
+    if ($("sel-psv-gstyle")) {
+      $("sel-psv-gstyle").onchange = () => {
+        refreshPsvBubbleThumbs(true);
+        persistCurrent();
+      };
+    }
+    if ($("sld-psv-gangle")) {
+      $("sld-psv-gangle").oninput = () => {
+        if ($("lbl-psv-gangle")) $("lbl-psv-gangle").textContent = `${$("sld-psv-gangle").value}°`;
+        refreshPsvBubbleThumbs(false);
+      };
+      $("sld-psv-gangle").onchange = () => {
+        if ($("lbl-psv-gangle")) $("lbl-psv-gangle").textContent = `${$("sld-psv-gangle").value}°`;
+        refreshPsvBubbleThumbs(true);
+        persistCurrent();
+      };
+      attachScrubbyControl($("lbl-psv-gangle"), $("sld-psv-gangle"), { pxPerStep: 3 });
+    }
+    if ($("btn-psv-grad-swap")) {
+      $("btn-psv-grad-swap").onclick = async () => {
+        if (!$("col-psv-g1") || !$("col-psv-g2")) return;
+        const use3 = !!$("chk-psv-gu3")?.checked;
+        if (use3 && $("col-psv-g3")) {
+          const tmp = $("col-psv-g1").value;
+          $("col-psv-g1").value = $("col-psv-g3").value;
+          $("col-psv-g3").value = tmp;
+        } else {
+          const tmp = $("col-psv-g1").value;
+          $("col-psv-g1").value = $("col-psv-g2").value;
+          $("col-psv-g2").value = tmp;
+        }
+        refreshPsvBubbleThumbs(true);
+        await persistCurrent();
+      };
+    }
+    const PSV_GRAD_PRESETS = {
+      bluepink:  { g1: "#38b6ff", g2: "#ff47c2", g3: "#ffffff", u3: false, st: "conic", ang: 135 },
+      aurora:    { g1: "#26f7d9", g2: "#7c5cff", g3: "#ff66d4", u3: true,  st: "conic", ang: 120 },
+      sunset:    { g1: "#ff3b30", g2: "#ff9d2e", g3: "#ffe66d", u3: true,  st: "linear", ang: 135 },
+      sakura:    { g1: "#ff7eb8", g2: "#ffb38a", g3: "#e0b3ff", u3: true,  st: "conic", ang: 45 },
+      cybergold: { g1: "#26f7d9", g2: "#ffcc26", g3: "#ff47c2", u3: false, st: "radial", ang: 90 },
+    };
+    document.querySelectorAll("[data-gpreset]").forEach((btn) => {
+      btn.onclick = async () => {
+        const gp = PSV_GRAD_PRESETS[btn.dataset.gpreset];
+        if (!gp) return;
+        if ($("sel-psv-bub-mode")) $("sel-psv-bub-mode").value = "gradient";
+        if ($("col-psv-g1")) $("col-psv-g1").value = gp.g1;
+        if ($("col-psv-g2")) $("col-psv-g2").value = gp.g2;
+        if ($("col-psv-g3")) $("col-psv-g3").value = gp.g3;
+        if ($("chk-psv-gu3")) $("chk-psv-gu3").checked = gp.u3;
+        if ($("sel-psv-gstyle")) $("sel-psv-gstyle").value = gp.st;
+        if ($("sld-psv-gangle")) $("sld-psv-gangle").value = String(gp.ang);
+        if ($("lbl-psv-gangle")) $("lbl-psv-gangle").textContent = `${gp.ang}°`;
+        refreshPsvBubbleThumbs(true);
+        await persistCurrent();
       };
     });
     if ($("btn-psv-antilag")) {

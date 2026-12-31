@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.29" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.30" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -732,6 +732,7 @@
                     <label>着色模式：</label>
                     <select class="aqua-select flex-1" id="sel-psv-bub-mode">
                       <option value="harmonize">同色系多色和谐（21 气泡各有区分 · 推荐）</option>
+                      <option value="gradient">自定义渐变色（双色 / 三色 · 环形 / 线性 / 放射）</option>
                       <option value="hsv">原图色相 / 饱和 / 亮度直调</option>
                       <option value="duotone">双色主题映射（暗底 → 主色）</option>
                       <option value="mono_tint">单色玻璃徽章着色</option>
@@ -786,6 +787,36 @@
                       <option value="square">圆角方块</option>
                     </select>
                   </div>
+                </div>
+              </div>
+
+              <!-- Custom 2- / 3-Stop Gradient Studio -->
+              <div class="pan-editor-box" id="box-psv-grad" style="display:none; margin-top:8px;">
+                <div class="pan-editor-head">
+                  <span>气泡渐变色工坊（实时作用于全部 21 气泡与消息气泡）</span>
+                  <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                    <button type="button" class="aqua-btn aqua-btn-small" data-gpreset="bluepink">蓝粉霓虹</button>
+                    <button type="button" class="aqua-btn aqua-btn-small" data-gpreset="aurora">极光青紫</button>
+                    <button type="button" class="aqua-btn aqua-btn-small" data-gpreset="sunset">晚霞金红</button>
+                    <button type="button" class="aqua-btn aqua-btn-small" data-gpreset="sakura">樱花蜜桃</button>
+                    <button type="button" class="aqua-btn aqua-btn-small" data-gpreset="cybergold">青金电光</button>
+                  </div>
+                </div>
+                <div class="psv-grad-bar" id="psv-grad-bar"></div>
+                <div class="psv-grad-controls">
+                  <label class="swatch-item"><input type="color" id="col-psv-g1" value="#38b6ff" /><span>起色</span></label>
+                  <label class="swatch-item"><input type="color" id="col-psv-g2" value="#ff47c2" /><span>中/终色</span></label>
+                  <label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; cursor:pointer;"><input type="checkbox" id="chk-psv-gu3" />三色</label>
+                  <label class="swatch-item" id="wrap-psv-g3" style="display:none;"><input type="color" id="col-psv-g3" value="#ffe066" /><span>第三色</span></label>
+                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-grad-swap" title="互换起止颜色">⇄ 反转</button>
+                  <select class="aqua-select" id="sel-psv-gstyle" style="height:22px; font-size:11px; width:136px;">
+                    <option value="conic">环形霓虹渐变（无接缝）</option>
+                    <option value="linear">线性方向渐变</option>
+                    <option value="radial">中心放射（内→外环）</option>
+                  </select>
+                  <span style="font-size:11px; color:#445;">角度：</span>
+                  <input type="range" class="aqua-slider" id="sld-psv-gangle" min="0" max="360" step="5" value="135" style="width:96px; flex:1 1 80px; min-width:60px;" />
+                  <span style="width:36px; text-align:right; font-family:var(--aqua-mono); font-size:11px;" id="lbl-psv-gangle">135°</span>
                 </div>
               </div>
 
@@ -916,6 +947,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.32"></script>
+  <script src="/app.js?v=1.0.33"></script>
 </body>
 </html>

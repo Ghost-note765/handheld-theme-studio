@@ -112,6 +112,38 @@ def _hsv_to_rgb_np(h: np.ndarray, s: np.ndarray, v: np.ndarray) -> np.ndarray:
     return np.stack([r, g, b], axis=-1)
 
 
+def _eval_gradient_field(h: int, w: int, bcfg: Dict[str, Any]) -> np.ndarray:
+    """Compute a smooth (h, w, 3) float32 [0..1] 2- or 3-stop gradient field (conic / linear / radial)."""
+    c1 = np.array(_hex_to_rgb_psv(bcfg.get("grad_color1", "#38b6ff"), (56, 182, 255)), dtype=np.float32) / 255.0
+    c2 = np.array(_hex_to_rgb_psv(bcfg.get("grad_color2", "#ff47c2"), (255, 71, 194)), dtype=np.float32) / 255.0
+    use3 = bool(bcfg.get("grad_use3", False))
+    c3 = np.array(_hex_to_rgb_psv(bcfg.get("grad_color3", "#ffe066"), (255, 224, 102)), dtype=np.float32) / 255.0
+    angle = math.radians(float(bcfg.get("grad_angle", 135) or 0))
+    style = (bcfg.get("grad_style") or "conic").strip().lower()
+
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    nx = (xx / max(1.0, w - 1.0)) * 2.0 - 1.0
+    ny = (yy / max(1.0, h - 1.0)) * 2.0 - 1.0
+
+    if style == "radial":
+        t = np.clip(np.sqrt(nx * nx + ny * ny) / 0.92, 0.0, 1.0)
+    elif style == "linear":
+        proj = nx * math.cos(angle) + ny * math.sin(angle)
+        t = np.clip((proj + 1.0) * 0.5, 0.0, 1.0)
+    else:  # seamless symmetric conic sweep around the circle (zero seam on neon rings!)
+        ang = (np.arctan2(ny, nx) - angle) % (2.0 * math.pi)
+        u = ang / (2.0 * math.pi)  # [0, 1)
+        t = 1.0 - np.abs(2.0 * u - 1.0)  # 0 -> 1 -> 0 seamlessly
+
+    if use3:
+        t1 = np.clip(t * 2.0, 0.0, 1.0)[..., None]
+        t2 = np.clip((t - 0.5) * 2.0, 0.0, 1.0)[..., None]
+        low = c1 * (1.0 - t1) + c2 * t1
+        high = c2 * (1.0 - t2) + c3 * t2
+        return np.where(t[..., None] <= 0.5, low, high)
+    return c1 * (1.0 - t[..., None]) + c2 * t[..., None]
+
+
 def _apply_bubble_color_grade(
     im: Image.Image, bcfg: Dict[str, Any], keep_alpha: bool = False, filename: str = ""
 ) -> Image.Image:
@@ -127,7 +159,18 @@ def _apply_bubble_color_grade(
     rgb = arr[..., :3] / 255.0
     alpha = arr[..., 3:4]
 
-    if mode == "harmonize":
+    if mode == "gradient":
+        c_dark = np.array(_hex_to_rgb_psv(bcfg.get("tint_dark", "#101224"), (16, 18, 36)), dtype=np.float32) / 255.0
+        grad_rgb = _eval_gradient_field(arr.shape[0], arr.shape[1], bcfg)
+        lum = np.clip((0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) * bri, 0.0, 1.0)
+        mid = np.clip(lum / 0.78, 0.0, 1.0)[..., None]
+        hi = np.clip((lum - 0.78) / 0.22, 0.0, 1.0)[..., None]
+        out_rgb = c_dark * (1.0 - mid) + grad_rgb * mid
+        out_rgb = out_rgb * (1.0 - hi * 0.72) + np.ones(3, dtype=np.float32) * (hi * 0.72)
+        if abs(hue) >= 0.5 or abs(sat - 1.0) >= 0.01:
+            h, s, v = _rgb_to_hsv_np(out_rgb)
+            out_rgb = _hsv_to_rgb_np((h + hue / 360.0) % 1.0, np.clip(s * sat, 0.0, 1.0), v)
+    elif mode == "harmonize":
         # Cohesive multi-color tone: keeps each icon & inner detail in distinct analogous hues around tint_color,
         # while subtly tinting dark interiors to tint_dark so all 21 bubbles feel bespoke yet varied!
         c_dark = np.array(_hex_to_rgb_psv(bcfg.get("tint_dark", "#101224"), (16, 18, 36)), dtype=np.float32) / 255.0

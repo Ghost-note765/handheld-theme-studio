@@ -308,6 +308,18 @@ class StudioHandler(BaseHTTPRequestHandler):
                         bcfg["indicator_color"] = qs["ind"][0]
                     if "nglow" in qs:
                         bcfg["notice_glow_color"] = qs["nglow"][0]
+                    if "g1" in qs:
+                        bcfg["grad_color1"] = qs["g1"][0]
+                    if "g2" in qs:
+                        bcfg["grad_color2"] = qs["g2"][0]
+                    if "g3" in qs:
+                        bcfg["grad_color3"] = qs["g3"][0]
+                    if "gu3" in qs:
+                        bcfg["grad_use3"] = qs["gu3"][0] in ("1", "true", "yes")
+                    if "gang" in qs:
+                        bcfg["grad_angle"] = float(qs["gang"][0])
+                    if "gstyle" in qs:
+                        bcfg["grad_style"] = qs["gstyle"][0]
 
                     cust_map = bcfg.get("custom_icons") or {}
                     cust_p = Path(cust_map.get(fname) or "") if cust_map.get(fname) else None
@@ -316,7 +328,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                         f"{fname}:{cust_sig}:{bcfg.get('hue_shift',0)}:{bcfg.get('saturation',100)}:{bcfg.get('brightness',100)}:"
                         f"{bcfg.get('tint_mode','hsv')}:{bcfg.get('tint_color','')}:{bcfg.get('tint_dark','')}:"
                         f"{bcfg.get('ring_style','none')}:{bcfg.get('notice_shape','base')}:{bcfg.get('page_dot_shape','base')}:"
-                        f"{bcfg.get('indicator_color','')}:{bcfg.get('notice_glow_color','')}".encode()
+                        f"{bcfg.get('indicator_color','')}:{bcfg.get('notice_glow_color','')}:"
+                        f"{bcfg.get('grad_color1','')}:{bcfg.get('grad_color2','')}:{bcfg.get('grad_color3','')}:"
+                        f"{bcfg.get('grad_use3',False)}:{bcfg.get('grad_angle',135)}:{bcfg.get('grad_style','conic')}".encode()
                     ).hexdigest()
                     out_png = CACHE_DIR / f"psvb_{ckey}.png"
                     if not out_png.exists():
