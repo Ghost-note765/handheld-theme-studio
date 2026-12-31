@@ -2163,9 +2163,9 @@
             <input type="number" class="psv-num-box" data-in-num min="0" max="${dur}" step="0.1" value="${startVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
           </div>
           <div class="psv-inout-row">
-            <span class="io-lbl">出点</span>
-            <input type="range" class="aqua-slider" data-out-sld min="${(startVal + 0.8).toFixed(1)}" max="${Math.min(dur, startVal + 8.0).toFixed(1)}" step="0.1" value="${endVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
-            <input type="number" class="psv-num-box" data-out-num min="0.8" max="${dur}" step="0.1" value="${endVal.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+            <span class="io-lbl" title="此页循环片段长度（0.8s ~ 8.0s）">时长</span>
+            <input type="range" class="aqua-slider" data-dur-sld min="0.8" max="${Math.min(8.0, Math.max(0.8, dur - startVal)).toFixed(1)}" step="0.1" value="${curDur.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
+            <input type="number" class="psv-num-box" data-dur-num min="0.8" max="8.0" step="0.1" value="${curDur.toFixed(1)}" ${!hasVideo ? "disabled" : ""} />
           </div>
           <div class="psv-card-foot">
             <span>范围 <strong data-range-txt>${startVal.toFixed(1)}s → ${endVal.toFixed(1)}s</strong></span>
@@ -2195,10 +2195,10 @@
 
       const inSld = card.querySelector("[data-in-sld]");
       const inNum = card.querySelector("[data-in-num]");
-      const outSld = card.querySelector("[data-out-sld]");
-      const outNum = card.querySelector("[data-out-num]");
+      const durSld = card.querySelector("[data-dur-sld]");
+      const durNum = card.querySelector("[data-dur-num]");
       attachScrubbyControl(inNum, inSld, { pxPerStep: 5 });
-      attachScrubbyControl(outNum, outSld, { pxPerStep: 5 });
+      attachScrubbyControl(durNum, durSld, { pxPerStep: 6 });
       const rangeTxt = card.querySelector("[data-range-txt]");
       const metaLbl = card.querySelector("[data-meta-lbl]");
       const prevBtn = card.querySelector("[data-preview-clip]");
@@ -2210,7 +2210,7 @@
         if (!img || !hasVideo) return;
         const myGen = ++clipReqGen;
         const s = Number(inNum.value);
-        const dSec = Math.max(0.8, Math.min(8.0, Number(outNum.value) - s));
+        const dSec = Math.max(0.8, Math.min(8.0, Number(durNum.value || defaultDur)));
         const fpsNow = Number($("sel-psv-fps").value || 6);
         const resNow = $("sel-psv-res").value || "480x272";
         prevBtn.textContent = "生成动图…";
@@ -2231,20 +2231,18 @@
         loader.src = url;
       }
 
-      function syncIO(newIn, newOut, previewTime, immediate, save) {
+      function syncIO(newIn, newDur, previewEnd, immediate, save) {
         const s = Math.max(0, Math.min(dur - 0.8, Math.round(newIn * 10) / 10));
-        const maxOut = Math.min(dur, Math.round((s + 8.0) * 10) / 10);
-        const minOut = Math.min(maxOut, Math.round((s + 0.8) * 10) / 10);
-        const e = Math.max(minOut, Math.min(maxOut, Math.round(newOut * 10) / 10));
-        const dSec = Math.round((e - s) * 10) / 10;
+        const maxDur = Math.min(8.0, Math.max(0.8, Math.round((dur - s) * 10) / 10));
+        const dSec = Math.max(0.8, Math.min(maxDur, Math.round(newDur * 10) / 10));
+        const e = Math.round((s + dSec) * 10) / 10;
         const fCnt = Math.max(6, Math.round(dSec * Number($("sel-psv-fps").value || fpsVal)));
         inSld.value = s.toFixed(1);
         inNum.value = s.toFixed(1);
-        // Map 100% of Out slider track to valid [In+0.8s .. In+8.0s] clip window for crisp 0.1s aiming!
-        outSld.min = minOut.toFixed(1);
-        outSld.max = maxOut.toFixed(1);
-        outSld.value = e.toFixed(1);
-        outNum.value = e.toFixed(1);
+        durSld.max = maxDur.toFixed(1);
+        durSld.value = dSec.toFixed(1);
+        durNum.max = maxDur.toFixed(1);
+        durNum.value = dSec.toFixed(1);
         rangeTxt.textContent = `${s.toFixed(1)}s → ${e.toFixed(1)}s`;
         metaLbl.textContent = `${dSec.toFixed(1)}s · ${fCnt}f`;
         pg.start_sec = s;
@@ -2254,7 +2252,7 @@
         // Cancel any previous in-flight animated loop while scrubbing
         clipReqGen += 1;
         if (img && hasVideo) {
-          scrubPage(buildPsvFrameUrl(p.id, previewTime), immediate);
+          scrubPage(buildPsvFrameUrl(p.id, previewEnd ? e : s), immediate);
         }
         if (save) {
           persistCurrent();
@@ -2264,37 +2262,16 @@
         }
       }
 
-      // Moving In keeps stored clip duration (safe even on click-jump!) and previews In frame live
-      const getKeepDur = () => Math.max(0.8, Math.min(8.0, Number(pg.duration_sec || defaultDur)));
-      inSld.oninput = () => {
-        const ns = Number(inSld.value);
-        syncIO(ns, ns + getKeepDur(), ns, false, false);
-      };
-      inSld.onchange = () => {
-        const ns = Number(inSld.value);
-        syncIO(ns, ns + getKeepDur(), ns, true, true);
-      };
-      inNum.onchange = () => {
-        const ns = Number(inNum.value);
-        syncIO(ns, ns + getKeepDur(), ns, true, true);
-      };
+      // Moving In sets start time on full-video scale [0..dur], keeping clip duration unchanged
+      const getKeepDur = () => Math.max(0.8, Math.min(8.0, Number(durNum.value || pg.duration_sec || defaultDur)));
+      inSld.oninput = () => syncIO(Number(inSld.value), getKeepDur(), false, false, false);
+      inSld.onchange = () => syncIO(Number(inSld.value), getKeepDur(), false, true, true);
+      inNum.onchange = () => syncIO(Number(inNum.value), getKeepDur(), false, true, true);
 
-      // Moving Out adjusts clip length (0.8s..8.0s) and previews Out frame live!
-      outSld.oninput = () => {
-        const ns = Number(inNum.value);
-        const ne = Number(outSld.value);
-        syncIO(ns, ne, ne, false, false);
-      };
-      outSld.onchange = () => {
-        const ns = Number(inNum.value);
-        const ne = Number(outSld.value);
-        syncIO(ns, ne, ne, true, true);
-      };
-      outNum.onchange = () => {
-        const ns = Number(inNum.value);
-        const ne = Number(outNum.value);
-        syncIO(ns, ne, ne, true, true);
-      };
+      // Moving Duration adjusts loop length cleanly on [0.8s..8.0s] scale & previews exact end frame!
+      durSld.oninput = () => syncIO(Number(inNum.value), Number(durSld.value), true, false, false);
+      durSld.onchange = () => syncIO(Number(inNum.value), Number(durSld.value), true, true, true);
+      durNum.onchange = () => syncIO(Number(inNum.value), Number(durNum.value), true, true, true);
 
       // Live animated loop preview of exact [In -> Out] clip before full build!
       prevBtn.onclick = () => playClipLoop();
