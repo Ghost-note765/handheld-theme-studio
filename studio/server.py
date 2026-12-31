@@ -34,7 +34,7 @@ from .builder_3ds import (
     compose_slowscroll_panorama,
     fit_with_transform,
 )
-from .builder_psv import build_psv_theme
+from .builder_psv import PSV_ICON_SPECS, build_psv_theme, render_psv_bubble_asset
 from .config import (
     CACHE_DIR,
     CREDITS,
@@ -278,6 +278,51 @@ class StudioHandler(BaseHTTPRequestHandler):
                             except (BrokenPipeError, ConnectionResetError):
                                 break
                             rem -= len(chunk)
+                    return
+
+                if len(parts) == 4 and parts[3] == "psv_bubble":
+                    fname = (qs.get("name", ["notice.png"])[0] or "notice.png").strip()
+                    if fname not in PSV_ICON_SPECS:
+                        self._send_json({"error": f"Unknown PSV bubble slot: {fname}"}, 400)
+                        return
+                    bcfg = dict((proj.get("theme_psv") or {}).get("bubbles") or {})
+                    if "hue" in qs:
+                        bcfg["hue_shift"] = float(qs["hue"][0])
+                    if "sat" in qs:
+                        bcfg["saturation"] = float(qs["sat"][0])
+                    if "bri" in qs:
+                        bcfg["brightness"] = float(qs["bri"][0])
+                    if "mode" in qs:
+                        bcfg["tint_mode"] = qs["mode"][0]
+                    if "tint" in qs:
+                        bcfg["tint_color"] = qs["tint"][0]
+                    if "dark" in qs:
+                        bcfg["tint_dark"] = qs["dark"][0]
+                    if "ring" in qs:
+                        bcfg["ring_style"] = qs["ring"][0]
+                    if "nshape" in qs:
+                        bcfg["notice_shape"] = qs["nshape"][0]
+                    if "dshape" in qs:
+                        bcfg["page_dot_shape"] = qs["dshape"][0]
+                    if "ind" in qs:
+                        bcfg["indicator_color"] = qs["ind"][0]
+                    if "nglow" in qs:
+                        bcfg["notice_glow_color"] = qs["nglow"][0]
+
+                    cust_map = bcfg.get("custom_icons") or {}
+                    cust_p = Path(cust_map.get(fname) or "") if cust_map.get(fname) else None
+                    cust_sig = f"{cust_p}:{cust_p.stat().st_mtime_ns}" if (cust_p and cust_p.is_file()) else "base"
+                    ckey = hashlib.md5(
+                        f"{fname}:{cust_sig}:{bcfg.get('hue_shift',0)}:{bcfg.get('saturation',100)}:{bcfg.get('brightness',100)}:"
+                        f"{bcfg.get('tint_mode','hsv')}:{bcfg.get('tint_color','')}:{bcfg.get('tint_dark','')}:"
+                        f"{bcfg.get('ring_style','none')}:{bcfg.get('notice_shape','base')}:{bcfg.get('page_dot_shape','base')}:"
+                        f"{bcfg.get('indicator_color','')}:{bcfg.get('notice_glow_color','')}".encode()
+                    ).hexdigest()
+                    out_png = CACHE_DIR / f"psvb_{ckey}.png"
+                    if not out_png.exists():
+                        im = render_psv_bubble_asset(fname, bcfg)
+                        im.save(out_png, "PNG")
+                    self._send_file(out_png, cache_sec=300)
                     return
 
                 if len(parts) == 4 and parts[3] == "clip_preview":
@@ -1218,6 +1263,54 @@ class StudioHandler(BaseHTTPRequestHandler):
                     proj["theme_3ds"]["preview_dirty"] = True
                     save_project(proj)
                     self._send_json({"project": proj, "analysis": analysis})
+                    return
+
+                if len(parts) == 4 and parts[3] == "upload_psv_bubble":
+                    import base64
+
+                    fname = (body.get("name") or "").strip()
+                    if fname not in PSV_ICON_SPECS:
+                        self._send_json({"error": f"Unknown PSV bubble slot: {fname}"}, 400)
+                        return
+                    icon_dir = project_dir(pid) / "psv_icons"
+                    icon_dir.mkdir(parents=True, exist_ok=True)
+                    dest = icon_dir / f"custom_{Path(fname).stem}.png"
+                    from_sec = body.get("from_video_sec")
+                    if from_sec is not None:
+                        vp = Path(proj["source"].get("video_path") or "")
+                        if not vp.is_file():
+                            self._send_json({"error": "No source video available"}, 400)
+                            return
+                        extract_frame(vp, float(from_sec), dest, 480, 480)
+                    else:
+                        data_url = (body.get("data_url") or "").strip()
+                        if "," not in data_url:
+                            self._send_json({"error": "Invalid image data_url"}, 400)
+                            return
+                        raw_bytes = base64.b64decode(data_url.split(",", 1)[1])
+                        tmp_in = icon_dir / f"raw_{Path(fname).stem}"
+                        tmp_in.write_bytes(raw_bytes)
+                        with Image.open(tmp_in) as im_in:
+                            im_in.convert("RGBA").save(dest, "PNG")
+                        tmp_in.unlink(missing_ok=True)
+
+                    proj["theme_psv"].setdefault("bubbles", {})
+                    proj["theme_psv"]["bubbles"].setdefault("custom_icons", {})
+                    proj["theme_psv"]["bubbles"]["custom_icons"][fname] = str(dest.resolve())
+                    save_project(proj)
+                    self._send_json({"project": proj, "name": fname, "path": str(dest.resolve())})
+                    return
+
+                if len(parts) == 4 and parts[3] == "clear_psv_bubble":
+                    fname = (body.get("name") or "").strip()
+                    proj["theme_psv"].setdefault("bubbles", {})
+                    cmap = proj["theme_psv"]["bubbles"].setdefault("custom_icons", {})
+                    if fname == "__all__":
+                        cmap.clear()
+                    elif fname in cmap:
+                        del cmap[fname]
+                    save_project(proj)
+                    self._send_json({"project": proj})
                     return
 
                 if len(parts) == 4 and parts[3] == "validate":

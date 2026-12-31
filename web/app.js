@@ -1137,6 +1137,7 @@
     if ($("sel-psv-icon-layout")) $("sel-psv-icon-layout").value = cp.icon_layout || "grid";
     if ($("sel-psv-app-fx")) $("sel-psv-app-fx").value = cp.app_page_effect || "stock";
     if ($("psv-fx-stage-tag")) $("psv-fx-stage-tag").textContent = cp.scroll_effect || "stock";
+    renderPsvBubblesUI(p);
     updatePsvFluidityBar();
     renderPsvPages(p, dur);
     renderValidationList("list-psv-val", "badge-psv-val", p.build?.validation_psv);
@@ -1732,6 +1733,299 @@
     renderBotMultiThumbs();
   }
 
+  // --- PS Vita Notification Bubble & 21 System Icon Studio ---
+  const PSV_BUBBLES_DEFAULT = {
+    hue_shift: 0,
+    saturation: 100,
+    brightness: 100,
+    tint_mode: "hsv",
+    tint_color: "#33ffcc",
+    tint_dark: "#101224",
+    ring_style: "none",
+    notice_shape: "base",
+    page_dot_shape: "base",
+    bar_color: "#090812",
+    indicator_color: "#33ffcc",
+    notice_font_color: "#ffffff",
+    notice_glow_color: "#33ffcc",
+    notify_bg_color: "#090812",
+    notify_border_color: "#33ffcc",
+    notify_font_color: "#ffffff",
+    custom_icons: {},
+  };
+
+  const PSV_SPECIAL_SLOTS = [
+    { file: "notices.png", label: "平时消息气泡", sub: "无未读 (120×110)", cls: "is-notice" },
+    { file: "notice.png", label: "新消息气泡", sub: "有未读 (120×110)", cls: "is-notice" },
+    { file: "basePage.png", label: "未选中页点", sub: "右侧页码 (22×22)", cls: "is-dot" },
+    { file: "curPage.png", label: "当前页点", sub: "高亮页码 (22×22)", cls: "is-dot" },
+  ];
+
+  const PSV_APP_SLOTS = [
+    { file: "icon_settings.png", label: "设定" },
+    { file: "icon_photos.png", label: "相册" },
+    { file: "icon_music.png", label: "音乐" },
+    { file: "icon_videos.png", label: "视频" },
+    { file: "icon_web.png", label: "浏览器" },
+    { file: "icon_trophy.png", label: "奖杯" },
+    { file: "icon_friends.png", label: "好友" },
+    { file: "icon_messages.png", label: "信息" },
+    { file: "icon_mail.png", label: "邮件" },
+    { file: "icon_calendar.png", label: "日历" },
+    { file: "icon_party.png", label: "派对" },
+    { file: "icon_cma.png", label: "内容管理" },
+    { file: "icon_ps4link.png", label: "PS4 遥控" },
+    { file: "icon_ps3link.png", label: "PS3 遥控" },
+    { file: "icon_near.png", label: "Near" },
+    { file: "icon_parental.png", label: "家长控制" },
+    { file: "icon_power.png", label: "电源" },
+    { file: "icon_store.png", label: "PS Store*" },
+    { file: "icon_welcome.png", label: "欢迎公园*" },
+    { file: "icon_pano.png", label: "全景相机*" },
+    { file: "icon_pkg.png", label: "安装包*" },
+  ];
+
+  const PSV_BUBBLE_PRESETS = {
+    stock:    { hue_shift: 0,    saturation: 100, brightness: 100, tint_mode: "hsv",       tint_color: "#33ffcc", tint_dark: "#101224", ring_style: "none",   notice_shape: "base",   page_dot_shape: "base",   bar_color: "#090812", indicator_color: "#33ffcc", notice_font_color: "#ffffff", notice_glow_color: "#33ffcc", notify_bg_color: "#090812", notify_border_color: "#33ffcc", notify_font_color: "#ffffff" },
+    sakura:   { hue_shift: 120,  saturation: 112, brightness: 112, tint_mode: "mono_tint", tint_color: "#ff7eb8", tint_dark: "#3b172c", ring_style: "glossy", notice_shape: "heart",  page_dot_shape: "heart",  bar_color: "#2b1322", indicator_color: "#ff9cc8", notice_font_color: "#ffffff", notice_glow_color: "#ff7eb8", notify_bg_color: "#2b1322", notify_border_color: "#ff8ec2", notify_font_color: "#fff4f9" },
+    cyber:    { hue_shift: 0,    saturation: 135, brightness: 105, tint_mode: "duotone",   tint_color: "#26f7d9", tint_dark: "#0c0a24", ring_style: "neon",   notice_shape: "diamond",page_dot_shape: "diamond",bar_color: "#0a0820", indicator_color: "#26f7d9", notice_font_color: "#ffffff", notice_glow_color: "#26f7d9", notify_bg_color: "#0a0820", notify_border_color: "#26f7d9", notify_font_color: "#ebfffc" },
+    obsidian: { hue_shift: 0,    saturation: 95,  brightness: 98,  tint_mode: "duotone",   tint_color: "#f2c14e", tint_dark: "#121216", ring_style: "double", notice_shape: "star",   page_dot_shape: "star",   bar_color: "#0e0e12", indicator_color: "#f2c14e", notice_font_color: "#121216", notice_glow_color: "#f2c14e", notify_bg_color: "#121216", notify_border_color: "#f2c14e", notify_font_color: "#fff8e6" },
+    mint:     { hue_shift: -36,  saturation: 108, brightness: 112, tint_mode: "mono_tint", tint_color: "#4be3b8", tint_dark: "#0f2e28", ring_style: "glossy", notice_shape: "cat",    page_dot_shape: "circle", bar_color: "#102824", indicator_color: "#7ef5d4", notice_font_color: "#ffffff", notice_glow_color: "#4be3b8", notify_bg_color: "#102824", notify_border_color: "#4be3b8", notify_font_color: "#ebfff9" },
+    sunset:   { hue_shift: -145, saturation: 122, brightness: 106, tint_mode: "duotone",   tint_color: "#ff8c42", tint_dark: "#261224", ring_style: "neon",   notice_shape: "circle", page_dot_shape: "star",   bar_color: "#1e0f1c", indicator_color: "#ffad66", notice_font_color: "#ffffff", notice_glow_color: "#ff8c42", notify_bg_color: "#1e0f1c", notify_border_color: "#ff8c42", notify_font_color: "#fff5eb" },
+    mono:     { hue_shift: 0,    saturation: 0,   brightness: 108, tint_mode: "hsv",       tint_color: "#e6ecf5", tint_dark: "#14161a", ring_style: "double", notice_shape: "circle", page_dot_shape: "square", bar_color: "#101216", indicator_color: "#e6ecf5", notice_font_color: "#101216", notice_glow_color: "#ffffff", notify_bg_color: "#121418", notify_border_color: "#d0d8e4", notify_font_color: "#f5f8fc" },
+  };
+
+  function getPsvBubblesCfg(p = state.current) {
+    if (!p) return { ...PSV_BUBBLES_DEFAULT, custom_icons: {} };
+    const b = p.theme_psv?.bubbles || {};
+    return { ...PSV_BUBBLES_DEFAULT, ...b, custom_icons: { ...(b.custom_icons || {}) } };
+  }
+
+  function readPsvBubblesFromControls() {
+    const prev = getPsvBubblesCfg();
+    return {
+      ...prev,
+      hue_shift: Math.round(numOr($("sld-psv-bub-hue")?.value, 0)),
+      saturation: Math.round(numOr($("sld-psv-bub-sat")?.value, 100)),
+      brightness: Math.round(numOr($("sld-psv-bub-bri")?.value, 100)),
+      tint_mode: $("sel-psv-bub-mode")?.value || "hsv",
+      ring_style: $("sel-psv-bub-ring")?.value || "none",
+      notice_shape: $("sel-psv-notice-shape")?.value || "base",
+      page_dot_shape: $("sel-psv-dot-shape")?.value || "base",
+      tint_color: $("col-psv-tint")?.value || "#33ffcc",
+      tint_dark: $("col-psv-dark")?.value || "#101224",
+      bar_color: $("col-psv-bar")?.value || "#090812",
+      indicator_color: $("col-psv-ind")?.value || "#33ffcc",
+      notice_font_color: $("col-psv-nfont")?.value || "#ffffff",
+      notice_glow_color: $("col-psv-nglow")?.value || "#33ffcc",
+      notify_bg_color: $("col-psv-nbg")?.value || "#090812",
+      notify_border_color: $("col-psv-nbd")?.value || "#33ffcc",
+      notify_font_color: $("col-psv-nft")?.value || "#ffffff",
+    };
+  }
+
+  function buildPsvBubbleUrl(pid, fname, bcfg) {
+    const q = new URLSearchParams({
+      name: fname,
+      hue: String(Math.round(numOr(bcfg.hue_shift, 0))),
+      sat: String(Math.round(numOr(bcfg.saturation, 100))),
+      bri: String(Math.round(numOr(bcfg.brightness, 100))),
+      mode: bcfg.tint_mode || "hsv",
+      tint: bcfg.tint_color || "#33ffcc",
+      dark: bcfg.tint_dark || "#101224",
+      ring: bcfg.ring_style || "none",
+      nshape: bcfg.notice_shape || "base",
+      dshape: bcfg.page_dot_shape || "base",
+      ind: bcfg.indicator_color || "#33ffcc",
+      nglow: bcfg.notice_glow_color || "#33ffcc",
+      v: String(state.psvBubbleRev || 0),
+    });
+    return `/api/projects/${encodeURIComponent(pid)}/psv_bubble?${q.toString()}`;
+  }
+
+  function updatePsvBubbleLiveStage(bcfg) {
+    const p = state.current;
+    if (!p) return;
+    if ($("psv-prev-topbar")) $("psv-prev-topbar").style.background = bcfg.bar_color || "#090812";
+    if ($("psv-prev-ind-l")) $("psv-prev-ind-l").style.color = bcfg.indicator_color || "#33ffcc";
+    if ($("psv-prev-ind-r")) $("psv-prev-ind-r").style.color = bcfg.indicator_color || "#33ffcc";
+    if ($("lbl-psv-notice-count")) $("lbl-psv-notice-count").style.color = bcfg.notice_font_color || "#ffffff";
+    if ($("psv-prev-notice-new")) $("psv-prev-notice-new").style.setProperty("--psv-nglow", bcfg.notice_glow_color || "#33ffcc");
+    if ($("psv-prev-lock-notify")) {
+      $("psv-prev-lock-notify").style.background = bcfg.notify_bg_color || "#090812";
+      $("psv-prev-lock-notify").style.borderColor = bcfg.notify_border_color || "#33ffcc";
+      $("psv-prev-lock-notify").style.color = bcfg.notify_font_color || "#ffffff";
+    }
+    if ($("img-psv-notice-idle")) $("img-psv-notice-idle").src = buildPsvBubbleUrl(p.id, "notices.png", bcfg);
+    if ($("img-psv-notice-new")) $("img-psv-notice-new").src = buildPsvBubbleUrl(p.id, "notice.png", bcfg);
+    const baseU = buildPsvBubbleUrl(p.id, "basePage.png", bcfg);
+    const curU = buildPsvBubbleUrl(p.id, "curPage.png", bcfg);
+    if ($("img-psv-dot-base1")) $("img-psv-dot-base1").src = baseU;
+    if ($("img-psv-dot-base2")) $("img-psv-dot-base2").src = baseU;
+    if ($("img-psv-dot-cur")) $("img-psv-dot-cur").src = curU;
+  }
+
+  let psvBubRefreshTimer = null;
+  function refreshPsvBubbleThumbs(immediate = false) {
+    const p = state.current;
+    if (!p) return;
+    const bcfg = readPsvBubblesFromControls();
+    updatePsvBubbleLiveStage(bcfg);
+    const doUpdate = () => {
+      document.querySelectorAll("#psv-special-bubbles [data-bub-img], #psv-app-bubbles-grid [data-bub-img]").forEach((img) => {
+        img.src = buildPsvBubbleUrl(p.id, img.dataset.bubImg, bcfg);
+      });
+    };
+    if (psvBubRefreshTimer) clearTimeout(psvBubRefreshTimer);
+    if (immediate) doUpdate();
+    else psvBubRefreshTimer = setTimeout(doUpdate, 140);
+  }
+
+  function openPsvBubbleSlotSheet(slot) {
+    const p = state.current;
+    if (!p) return;
+    const bcfg = getPsvBubblesCfg(p);
+    const hasCustom = !!(bcfg.custom_icons && bcfg.custom_icons[slot.file]);
+    const hasVideo = !!p.source?.video_path;
+    const defSec = numOr(p.theme_psv?.pages?.[0]?.start_sec, 15.0);
+    const prevUrl = buildPsvBubbleUrl(p.id, slot.file, bcfg);
+    const isNotice = slot.file === "notices.png" || slot.file === "notice.png";
+    const isDot = slot.file === "basePage.png" || slot.file === "curPage.png";
+    openSheet({
+      icon: ICON_APP,
+      title: `定制 PSV 气泡：${slot.label}（${slot.file}）`,
+      desc: isNotice
+        ? "支持上传任意图片（自动居中裁切为 120×110 8-bit 索引 PNG），或直接从当前视频截取一帧；也会自动叠加上方的全局色相与外环效果。"
+        : isDot
+        ? "右侧翻页小点（22×22 透明 PNG），可上传透明底小图标或视频截图。"
+        : "系统应用气泡（自动居中裁切为 128×128 8-bit 索引 PNG ≤64 KB，实机自动套圆形气泡罩）。",
+      html: `
+        <div style="display:flex; align-items:center; gap:14px; margin-bottom:10px;">
+          <img src="${prevUrl}" style="width:68px; height:68px; object-fit:cover; border-radius:${isDot ? "8px" : isNotice ? "10px 6px 10px 26px" : "50%"}; border:2px solid #8fa3bd; background:#141926;" />
+          <div style="flex:1; display:flex; flex-direction:column; gap:6px;">
+            <button type="button" class="aqua-btn aqua-btn-primary" id="sh-bub-upload">上传本地图片…</button>
+            ${hasVideo ? `<div style="display:flex; gap:6px; align-items:center;">
+              <input type="number" class="aqua-input" id="sh-bub-vsec" step="0.5" min="0" value="${defSec.toFixed(1)}" style="width:74px;" />
+              <span style="font-size:11px; color:#555;">秒</span>
+              <button type="button" class="aqua-btn aqua-btn-small" id="sh-bub-fromvid">从视频截此帧作气泡</button>
+            </div>` : ""}
+            ${hasCustom ? `<button type="button" class="aqua-btn aqua-btn-small" id="sh-bub-clear">恢复此气泡原图</button>` : ""}
+          </div>
+        </div>`,
+      buttons: [{ label: "关闭", onClick: closeSheet }],
+    });
+    if ($("sh-bub-upload")) {
+      $("sh-bub-upload").onclick = () => {
+        state.pendingPsvBubbleFile = slot.file;
+        closeSheet();
+        if ($("inp-psv-bubble-file")) $("inp-psv-bubble-file").click();
+      };
+    }
+    if ($("sh-bub-fromvid")) {
+      $("sh-bub-fromvid").onclick = async () => {
+        const sec = numOr($("sh-bub-vsec")?.value, defSec);
+        closeSheet();
+        try {
+          const res = await api(`/api/projects/${encodeURIComponent(p.id)}/upload_psv_bubble`, {
+            method: "POST",
+            body: JSON.stringify({ name: slot.file, from_video_sec: sec }),
+          });
+          state.current = res.project;
+          state.psvBubbleRev = (state.psvBubbleRev || 0) + 1;
+          recordProjectHistory(state.current);
+          renderPsvBubblesUI(state.current);
+          setStatus(`已截取 ${sec.toFixed(1)}s 视频画面设为 ${slot.label}`);
+        } catch (err) {
+          setStatus(`截帧失败：${err.message}`);
+        }
+      };
+    }
+    if ($("sh-bub-clear")) {
+      $("sh-bub-clear").onclick = async () => {
+        closeSheet();
+        try {
+          const res = await api(`/api/projects/${encodeURIComponent(p.id)}/clear_psv_bubble`, {
+            method: "POST",
+            body: JSON.stringify({ name: slot.file }),
+          });
+          state.current = res.project;
+          state.psvBubbleRev = (state.psvBubbleRev || 0) + 1;
+          recordProjectHistory(state.current);
+          renderPsvBubblesUI(state.current);
+          setStatus(`已恢复 ${slot.label} 为原图`);
+        } catch (err) {
+          setStatus(`恢复失败：${err.message}`);
+        }
+      };
+    }
+  }
+
+  function renderPsvBubblesUI(p) {
+    if (!p || !$("group-psv-bubbles")) return;
+    const b = getPsvBubblesCfg(p);
+    if ($("sel-psv-bub-mode")) $("sel-psv-bub-mode").value = b.tint_mode || "hsv";
+    if ($("sel-psv-bub-ring")) $("sel-psv-bub-ring").value = b.ring_style || "none";
+    if ($("sel-psv-notice-shape")) $("sel-psv-notice-shape").value = b.notice_shape || "base";
+    if ($("sel-psv-dot-shape")) $("sel-psv-dot-shape").value = b.page_dot_shape || "base";
+    if ($("sld-psv-bub-hue")) $("sld-psv-bub-hue").value = String(Math.round(numOr(b.hue_shift, 0)));
+    if ($("lbl-psv-bub-hue")) $("lbl-psv-bub-hue").textContent = `${Math.round(numOr(b.hue_shift, 0))}°`;
+    if ($("sld-psv-bub-sat")) $("sld-psv-bub-sat").value = String(Math.round(numOr(b.saturation, 100)));
+    if ($("lbl-psv-bub-sat")) $("lbl-psv-bub-sat").textContent = `${Math.round(numOr(b.saturation, 100))}%`;
+    if ($("sld-psv-bub-bri")) $("sld-psv-bub-bri").value = String(Math.round(numOr(b.brightness, 100)));
+    if ($("lbl-psv-bub-bri")) $("lbl-psv-bub-bri").textContent = `${Math.round(numOr(b.brightness, 100))}%`;
+    const colorMap = [
+      ["col-psv-tint", b.tint_color],
+      ["col-psv-dark", b.tint_dark],
+      ["col-psv-bar", b.bar_color],
+      ["col-psv-ind", b.indicator_color],
+      ["col-psv-nfont", b.notice_font_color],
+      ["col-psv-nglow", b.notice_glow_color],
+      ["col-psv-nbg", b.notify_bg_color],
+      ["col-psv-nbd", b.notify_border_color],
+      ["col-psv-nft", b.notify_font_color],
+    ];
+    colorMap.forEach(([id, val]) => {
+      if ($(id) && val) $(id).value = val;
+    });
+
+    updatePsvBubbleLiveStage(b);
+    const cmap = b.custom_icons || {};
+
+    const specBox = $("psv-special-bubbles");
+    if (specBox) {
+      specBox.innerHTML = "";
+      PSV_SPECIAL_SLOTS.forEach((slot) => {
+        const card = document.createElement("div");
+        card.className = `psv-bub-card ${slot.cls || ""}`;
+        card.innerHTML = `
+          <img data-bub-img="${slot.file}" src="${buildPsvBubbleUrl(p.id, slot.file, b)}" alt="${slot.label}" />
+          <div class="psv-bub-card-info">
+            <div class="psv-bub-card-name">${slot.label}</div>
+            <div class="psv-bub-card-sub">${slot.sub}</div>
+          </div>
+          ${cmap[slot.file] ? `<span class="psv-bub-custom-tag">自定</span>` : ""}`;
+        card.onclick = () => openPsvBubbleSlotSheet(slot);
+        specBox.appendChild(card);
+      });
+    }
+
+    const appGrid = $("psv-app-bubbles-grid");
+    if (appGrid) {
+      appGrid.innerHTML = "";
+      PSV_APP_SLOTS.forEach((slot) => {
+        const tile = document.createElement("div");
+        tile.className = "psv-app-bub-tile";
+        tile.title = `${slot.label} (${slot.file}) — 点击上传图片或视频截帧`;
+        tile.innerHTML = `
+          <img loading="lazy" data-bub-img="${slot.file}" src="${buildPsvBubbleUrl(p.id, slot.file, b)}" alt="${slot.label}" />
+          <span>${slot.label}</span>
+          ${cmap[slot.file] ? `<span class="psv-bub-custom-tag">自定</span>` : ""}`;
+        tile.onclick = () => openPsvBubbleSlotSheet(slot);
+        appGrid.appendChild(tile);
+      });
+    }
+  }
+
   function updatePsvFluidityBar() {
     const res = $("sel-psv-res").value;
     const fps = Number($("sel-psv-fps").value || 6);
@@ -2037,6 +2331,7 @@
     p.theme_psv.motion_depth = $("sel-psv-motion")?.value || "off";
     p.theme_psv.icon_layout = $("sel-psv-icon-layout")?.value || "grid";
     p.theme_psv.app_page_effect = $("sel-psv-app-fx")?.value || "stock";
+    p.theme_psv.bubbles = readPsvBubblesFromControls();
   }
 
   async function persistCurrent(mark3dsDirty = false) {
@@ -3686,6 +3981,139 @@
     ["sel-psv-motion", "sel-psv-icon-layout", "sel-psv-app-fx"].forEach((id) => {
       const el = $(id);
       if (el) el.onchange = () => persistCurrent();
+    });
+
+    // PSV Bubble & Notification Studio controls
+    if ($("inp-psv-bubble-file")) {
+      $("inp-psv-bubble-file").onchange = (e) => {
+        const file = e.target.files?.[0];
+        const slotFile = state.pendingPsvBubbleFile;
+        if (!file || !slotFile || !state.current) return;
+        const reader = new FileReader();
+        reader.onload = async () => {
+          try {
+            const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/upload_psv_bubble`, {
+              method: "POST",
+              body: JSON.stringify({ name: slotFile, data_url: reader.result, filename: file.name }),
+            });
+            state.current = res.project;
+            state.psvBubbleRev = (state.psvBubbleRev || 0) + 1;
+            recordProjectHistory(state.current);
+            renderPsvBubblesUI(state.current);
+            setStatus(`已上传自定义 PSV 气泡：${slotFile}`);
+          } catch (err) {
+            setStatus(`气泡上传失败：${err.message}`);
+          }
+          e.target.value = "";
+        };
+        reader.readAsDataURL(file);
+      };
+    }
+    document.querySelectorAll("[data-bub-slot]").forEach((el) => {
+      el.onclick = () => {
+        const fn = el.dataset.bubSlot;
+        const slot = PSV_SPECIAL_SLOTS.find((x) => x.file === fn) || { file: fn, label: fn, sub: "" };
+        openPsvBubbleSlotSheet(slot);
+      };
+    });
+    if ($("psv-bub-presets")) {
+      $("psv-bub-presets").querySelectorAll("[data-bpreset]").forEach((btn) => {
+        btn.onclick = async () => {
+          if (!state.current) return;
+          const preset = PSV_BUBBLE_PRESETS[btn.dataset.bpreset];
+          if (!preset) return;
+          const prevCustom = getPsvBubblesCfg().custom_icons || {};
+          state.current.theme_psv.bubbles = { ...preset, custom_icons: prevCustom };
+          renderPsvBubblesUI(state.current);
+          await persistCurrent();
+          setStatus(`已套用气泡风格：${btn.textContent}`);
+        };
+      });
+    }
+    if ($("btn-psv-bub-sync")) {
+      $("btn-psv-bub-sync").onclick = async () => {
+        if (!state.current) return;
+        const pal = state.current.theme_3ds?.palette || {};
+        const acc = pal.accent || "#33ffcc";
+        const dk = pal.dark || "#090812";
+        const txt = pal.text_main || "#ffffff";
+        const prev = getPsvBubblesCfg();
+        state.current.theme_psv.bubbles = {
+          ...prev,
+          tint_mode: "duotone",
+          tint_color: acc,
+          tint_dark: dk,
+          ring_style: prev.ring_style === "none" ? "neon" : prev.ring_style,
+          bar_color: dk,
+          indicator_color: acc,
+          notice_font_color: txt,
+          notice_glow_color: acc,
+          notify_bg_color: dk,
+          notify_border_color: acc,
+          notify_font_color: txt,
+        };
+        renderPsvBubblesUI(state.current);
+        await persistCurrent();
+        setStatus("已一键同步主题主色与深底至 PSV 气泡和顶栏");
+      };
+    }
+    if ($("btn-psv-bub-reset")) {
+      $("btn-psv-bub-reset").onclick = async () => {
+        if (!state.current) return;
+        await api(`/api/projects/${encodeURIComponent(state.current.id)}/clear_psv_bubble`, {
+          method: "POST",
+          body: JSON.stringify({ name: "__all__" }),
+        });
+        state.current.theme_psv.bubbles = { ...PSV_BUBBLES_DEFAULT, custom_icons: {} };
+        state.psvBubbleRev = (state.psvBubbleRev || 0) + 1;
+        renderPsvBubblesUI(state.current);
+        await persistCurrent();
+        setStatus("已将全部 PSV 气泡与顶栏恢复为原厂默认");
+      };
+    }
+    if ($("btn-psv-bub-toggle-grid")) {
+      $("btn-psv-bub-toggle-grid").onclick = () => {
+        const g = $("psv-app-bubbles-grid");
+        if (!g) return;
+        g.classList.toggle("collapsed");
+        $("btn-psv-bub-toggle-grid").textContent = g.classList.contains("collapsed") ? "展开 21 个" : "收起列表";
+      };
+    }
+    [
+      ["sld-psv-bub-hue", "lbl-psv-bub-hue", "°"],
+      ["sld-psv-bub-sat", "lbl-psv-bub-sat", "%"],
+      ["sld-psv-bub-bri", "lbl-psv-bub-bri", "%"],
+    ].forEach(([sid, lid, unit]) => {
+      const sld = $(sid);
+      const lbl = $(lid);
+      if (!sld) return;
+      sld.oninput = () => {
+        if (lbl) lbl.textContent = `${sld.value}${unit}`;
+        refreshPsvBubbleThumbs(false);
+      };
+      sld.onchange = () => {
+        if (lbl) lbl.textContent = `${sld.value}${unit}`;
+        refreshPsvBubbleThumbs(true);
+        persistCurrent();
+      };
+      attachScrubbyControl(lbl, sld, { pxPerStep: 3 });
+    });
+    ["sel-psv-bub-mode", "sel-psv-bub-ring", "sel-psv-notice-shape", "sel-psv-dot-shape"].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.onchange = () => {
+        refreshPsvBubbleThumbs(true);
+        persistCurrent();
+      };
+    });
+    ["col-psv-tint", "col-psv-dark", "col-psv-bar", "col-psv-ind", "col-psv-nfont", "col-psv-nglow", "col-psv-nbg", "col-psv-nbd", "col-psv-nft"].forEach((id) => {
+      const el = $(id);
+      if (!el) return;
+      el.oninput = () => refreshPsvBubbleThumbs(false);
+      el.onchange = () => {
+        refreshPsvBubbleThumbs(true);
+        persistCurrent();
+      };
     });
     if ($("btn-psv-antilag")) {
       $("btn-psv-antilag").onclick = () => {

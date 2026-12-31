@@ -31,6 +31,26 @@ DEFAULT_PALETTE = {
     "text_main": "#ebfffc",
 }
 
+DEFAULT_PSV_BUBBLES: Dict[str, Any] = {
+    "hue_shift": 0,           # -180 .. +180 deg
+    "saturation": 100,        # 0 .. 200 %
+    "brightness": 100,        # 40 .. 160 %
+    "tint_mode": "hsv",       # hsv | duotone | mono_tint
+    "tint_color": "#33ffcc",
+    "tint_dark": "#101224",
+    "ring_style": "none",     # none | glossy | neon | double | pixel
+    "notice_shape": "base",   # base | circle | star | heart | diamond | cat
+    "page_dot_shape": "base", # base | circle | star | diamond | heart | square
+    "bar_color": "#090812",
+    "indicator_color": "#33ffcc",
+    "notice_font_color": "#ffffff",
+    "notice_glow_color": "#33ffcc",
+    "notify_bg_color": "#090812",
+    "notify_border_color": "#33ffcc",
+    "notify_font_color": "#ffffff",
+    "custom_icons": {},       # { "notice.png": "/abs/path", ... }
+}
+
 DEFAULT_CONSOLES: List[Dict[str, Any]] = [
     {
         "id": "n3dsll",
@@ -153,6 +173,7 @@ def new_project_dict(
             "motion_depth": "off",          # off | float | turn | both
             "icon_layout": "grid",          # grid | book | sphere | sphereInside
             "app_page_effect": "stock",     # stock | cube_in | shrink
+            "bubbles": {**DEFAULT_PSV_BUBBLES, "custom_icons": {}},
             "pages": [
                 {"page": i + 1, "start_sec": round(12.0 + i * 24.0, 1), "label": f"Page {i + 1}"}
                 for i in range(7)

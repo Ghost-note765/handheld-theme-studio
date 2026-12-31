@@ -4,6 +4,7 @@ and mandatory pre-flight safety validation.
 """
 from __future__ import annotations
 
+import math
 import hashlib
 import shutil
 import struct
@@ -12,15 +13,15 @@ import tempfile
 import time
 import zlib
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from xml.sax.saxutils import escape as xml_escape
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 from .config import AT9_HARD_MAX_BYTES, CACHE_DIR, PSV_BASE_ICONS_DIR, resolve_tools, subproc_kwargs
 from .media import extract_clip_rgba, extract_frame, prepare_stereo_wav
-from .models import project_dir, save_project
+from .models import DEFAULT_PSV_BUBBLES, project_dir, save_project
 from .validator import validate_psv_theme
 
 PSV_REQUIRED_ICONS = [
@@ -45,34 +46,324 @@ PSV_REQUIRED_ICONS = [
     ("icon_welcome.png", (128, 128), "H"),
     ("icon_pano.png", (128, 128), "R"),
     ("icon_pkg.png", (128, 128), "K"),
-    ("basePage.png", (24, 24), ""),
-    ("curPage.png", (24, 24), "*"),
-    ("notice.png", (48, 48), "!"),
-    ("notices.png", (48, 48), "."),
+    ("basePage.png", (22, 22), ""),
+    ("curPage.png", (22, 22), "*"),
+    ("notice.png", (120, 110), "!"),
+    ("notices.png", (120, 110), "."),
 ]
 
+PSV_ICON_SPECS: Dict[str, Tuple[int, int, str]] = {fn: (sz[0], sz[1], g) for fn, sz, g in PSV_REQUIRED_ICONS}
 
-def _ensure_psv_icons(out_dir: Path, accent_rgb=(51, 255, 204), dark_rgb=(16, 18, 30)) -> None:
-    """Copies user base icons if available, otherwise generates clean-room 8-bit indexed icons."""
-    if PSV_BASE_ICONS_DIR.is_dir():
-        for icon in PSV_BASE_ICONS_DIR.glob("*.png"):
-            dst = out_dir / icon.name
-            if not dst.exists():
-                shutil.copy2(icon, dst)
 
-    for fname, (w, h), glyph in PSV_REQUIRED_ICONS:
-        dst = out_dir / fname
-        if dst.exists():
-            continue
-        im = Image.new("RGB", (w, h), dark_rgb)
-        dr = ImageDraw.Draw(im)
-        pad = max(2, w // 12)
-        dr.ellipse([pad, pad, w - pad - 1, h - pad - 1], fill=dark_rgb, outline=accent_rgb, width=max(2, w // 24))
-        if glyph == "*":
-            dr.ellipse([w // 4, h // 4, w - w // 4, h - h // 4], fill=accent_rgb)
-        elif w >= 48:
-            dr.ellipse([w // 3, h // 3, w - w // 3, h - h // 3], outline=accent_rgb, width=max(2, w // 32))
-        to_index8_png(im, dst)
+def _hex_to_rgb_psv(h: str, fallback: Tuple[int, int, int] = (51, 255, 204)) -> Tuple[int, int, int]:
+    s = (h or "").strip().lstrip("#")
+    if len(s) == 8:
+        s = s[2:]
+    if len(s) >= 6:
+        try:
+            return (int(s[0:2], 16), int(s[2:4], 16), int(s[4:6], 16))
+        except ValueError:
+            pass
+    return fallback
+
+
+def _hex_to_argb_psv(h: str, fallback: str = "ff33ffcc") -> str:
+    s = (h or "").strip().lstrip("#").lower()
+    if len(s) == 6:
+        return "ff" + s
+    if len(s) == 8:
+        return s
+    return fallback
+
+
+def _rgb_to_hsv_np(rgb: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    maxc = np.maximum(np.maximum(r, g), b)
+    minc = np.minimum(np.minimum(r, g), b)
+    v = maxc
+    deltac = maxc - minc
+    s = np.where(maxc > 1e-6, deltac / np.maximum(maxc, 1e-6), 0.0)
+    h = np.zeros_like(maxc)
+    mask = deltac > 1e-6
+    rc = np.where(mask, (maxc - r) / np.maximum(deltac, 1e-6), 0.0)
+    gc = np.where(mask, (maxc - g) / np.maximum(deltac, 1e-6), 0.0)
+    bc = np.where(mask, (maxc - b) / np.maximum(deltac, 1e-6), 0.0)
+    h = np.where(mask & (r == maxc), bc - gc, h)
+    h = np.where(mask & (g == maxc) & (r != maxc), 2.0 + rc - bc, h)
+    h = np.where(mask & (b == maxc) & (r != maxc) & (g != maxc), 4.0 + gc - rc, h)
+    h = (h / 6.0) % 1.0
+    return h, s, v
+
+
+def _hsv_to_rgb_np(h: np.ndarray, s: np.ndarray, v: np.ndarray) -> np.ndarray:
+    i = np.floor(h * 6.0).astype(np.int32)
+    f = (h * 6.0) - i
+    p = v * (1.0 - s)
+    q = v * (1.0 - s * f)
+    t = v * (1.0 - s * (1.0 - f))
+    i = i % 6
+    r = np.select([i == 0, i == 1, i == 2, i == 3, i == 4, i == 5], [v, q, p, p, t, v])
+    g = np.select([i == 0, i == 1, i == 2, i == 3, i == 4, i == 5], [t, v, v, q, p, p])
+    b = np.select([i == 0, i == 1, i == 2, i == 3, i == 4, i == 5], [p, p, t, v, v, q])
+    return np.stack([r, g, b], axis=-1)
+
+
+def _apply_bubble_color_grade(im: Image.Image, bcfg: Dict[str, Any], keep_alpha: bool = False) -> Image.Image:
+    hue = float(bcfg.get("hue_shift", 0) or 0)
+    sat = max(0.0, min(200.0, float(bcfg.get("saturation", 100) if bcfg.get("saturation") is not None else 100))) / 100.0
+    bri = max(40.0, min(160.0, float(bcfg.get("brightness", 100) if bcfg.get("brightness") is not None else 100))) / 100.0
+    mode = (bcfg.get("tint_mode") or "hsv").strip().lower()
+    if mode == "hsv" and abs(hue) < 0.5 and abs(sat - 1.0) < 0.01 and abs(bri - 1.0) < 0.01:
+        return im.convert("RGBA") if keep_alpha else im.convert("RGB")
+
+    rgba = im.convert("RGBA")
+    arr = np.asarray(rgba, dtype=np.float32)
+    rgb = arr[..., :3] / 255.0
+    alpha = arr[..., 3:4]
+
+    if mode == "duotone":
+        c_dark = np.array(_hex_to_rgb_psv(bcfg.get("tint_dark", "#101224"), (16, 18, 36)), dtype=np.float32) / 255.0
+        c_acc = np.array(_hex_to_rgb_psv(bcfg.get("tint_color", "#33ffcc"), (51, 255, 204)), dtype=np.float32) / 255.0
+        lum = np.clip((0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) * bri, 0.0, 1.0)
+        # Smooth 3-stop ramp: dark -> accent -> specular white highlight
+        mid = np.clip(lum / 0.78, 0.0, 1.0)[..., None]
+        hi = np.clip((lum - 0.78) / 0.22, 0.0, 1.0)[..., None]
+        out_rgb = c_dark * (1.0 - mid) + c_acc * mid
+        out_rgb = out_rgb * (1.0 - hi * 0.78) + np.ones(3, dtype=np.float32) * (hi * 0.78)
+        if abs(hue) >= 0.5 or abs(sat - 1.0) >= 0.01:
+            h, s, v = _rgb_to_hsv_np(out_rgb)
+            out_rgb = _hsv_to_rgb_np((h + hue / 360.0) % 1.0, np.clip(s * sat, 0.0, 1.0), v)
+    elif mode == "mono_tint":
+        c_acc = np.array(_hex_to_rgb_psv(bcfg.get("tint_color", "#33ffcc"), (51, 255, 204)), dtype=np.float32) / 255.0
+        th, ts, _ = _rgb_to_hsv_np(c_acc.reshape(1, 1, 3))
+        h0, s0, v0 = _rgb_to_hsv_np(rgb)
+        h_new = np.full_like(h0, (float(th[0, 0]) + hue / 360.0) % 1.0)
+        s_new = np.clip(np.maximum(s0 * 0.75, 0.32) * float(ts[0, 0]) * sat, 0.0, 1.0)
+        v_new = np.clip(v0 * bri, 0.0, 1.0)
+        out_rgb = _hsv_to_rgb_np(h_new, s_new, v_new)
+    else:
+        h, s, v = _rgb_to_hsv_np(rgb)
+        h = (h + hue / 360.0) % 1.0
+        s = np.clip(s * sat, 0.0, 1.0)
+        v = np.clip(v * bri, 0.0, 1.0)
+        out_rgb = _hsv_to_rgb_np(h, s, v)
+
+    out_u8 = np.clip(out_rgb * 255.0, 0, 255).astype(np.uint8)
+    if keep_alpha:
+        out_rgba = np.concatenate([out_u8, np.clip(alpha, 0, 255).astype(np.uint8)], axis=-1)
+        return Image.fromarray(out_rgba, "RGBA")
+    return Image.fromarray(out_u8, "RGB")
+
+
+def _star_points(cx: float, cy: float, r_out: float, r_in: float, pts: int = 5) -> List[Tuple[float, float]]:
+    out = []
+    for i in range(pts * 2):
+        ang = -math.pi / 2 + i * math.pi / pts
+        r = r_out if i % 2 == 0 else r_in
+        out.append((cx + math.cos(ang) * r, cy + math.sin(ang) * r))
+    return out
+
+
+def _heart_points(cx: float, cy: float, scale: float) -> List[Tuple[float, float]]:
+    pts = []
+    for k in range(36):
+        t = k * 2 * math.pi / 36
+        x = 16 * (math.sin(t) ** 3)
+        y = -(13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))
+        pts.append((cx + x * scale, cy + y * scale))
+    return pts
+
+
+def _render_procedural_notice(is_active: bool, shape: str, bcfg: Dict[str, Any]) -> Image.Image:
+    """Render a crisp 2x-supersampled 120x110 PS Vita corner notification bubble."""
+    W, H = 240, 220
+    dark = _hex_to_rgb_psv(bcfg.get("tint_dark", "#101224"), (16, 18, 36))
+    acc = _hex_to_rgb_psv(bcfg.get("tint_color", "#33ffcc"), (51, 255, 204))
+    glow = _hex_to_rgb_psv(bcfg.get("notice_glow_color", bcfg.get("tint_color", "#33ffcc")), acc)
+
+    # Rich radial backdrop (Vita crops top-right corner arc)
+    yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+    dist = np.sqrt(((xx - W * 0.54) / (W * 0.65)) ** 2 + ((yy - H * 0.44) / (H * 0.65)) ** 2)
+    f = np.clip(1.0 - dist, 0.0, 1.0)[..., None]
+    c_in = np.array(acc if is_active else tuple(int(d * 0.55 + a * 0.45) for d, a in zip(dark, acc)), dtype=np.float32)
+    c_out = np.array(tuple(int(d * 0.72 + g * 0.28) for d, g in zip(dark, glow)) if is_active else dark, dtype=np.float32)
+    bg = np.clip(c_out * (1.0 - f) + c_in * f, 0, 255).astype(np.uint8)
+    im = Image.fromarray(bg, "RGB").convert("RGBA")
+    ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(ov)
+
+    cx, cy = 128, 96
+    fill_main = (*acc, 225) if is_active else (*tuple(int(d * 0.35 + a * 0.65) for d, a in zip(dark, acc)), 190)
+    rim_col = (255, 255, 255, 235) if is_active else (*acc, 210)
+    if shape == "star":
+        dr.polygon(_star_points(cx, cy, 56, 26, 5), fill=fill_main, outline=rim_col)
+    elif shape == "heart":
+        dr.polygon(_heart_points(cx, cy + 4, 2.9), fill=fill_main, outline=rim_col)
+    elif shape == "diamond":
+        dr.polygon([(cx, cy - 54), (cx + 50, cy), (cx, cy + 54), (cx - 50, cy)], fill=fill_main, outline=rim_col)
+    elif shape == "cat":
+        dr.polygon([(cx - 42, cy - 10), (cx - 48, cy - 56), (cx - 10, cy - 34)], fill=fill_main, outline=rim_col)
+        dr.polygon([(cx + 42, cy - 10), (cx + 48, cy - 56), (cx + 10, cy - 34)], fill=fill_main, outline=rim_col)
+        dr.ellipse([cx - 46, cy - 36, cx + 46, cy + 44], fill=fill_main, outline=rim_col, width=5)
+    else:  # circle
+        dr.ellipse([cx - 50, cy - 50, cx + 50, cy + 50], fill=fill_main, outline=rim_col, width=6)
+
+    # Top glass gloss
+    dr.ellipse([cx - 38, cy - 44, cx + 38, cy - 2], fill=(255, 255, 255, 72))
+    out = Image.alpha_composite(im, ov).convert("RGB")
+    return out.resize((120, 110), Image.Resampling.LANCZOS)
+
+
+def _render_procedural_page_dot(is_cur: bool, shape: str, bcfg: Dict[str, Any]) -> Image.Image:
+    """Render a crisp 4x-supersampled 22x22 RGBA PS Vita page indicator dot."""
+    S = 88
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(im)
+    acc = _hex_to_rgb_psv(bcfg.get("indicator_color", bcfg.get("tint_color", "#33ffcc")), (51, 255, 204))
+    cx = cy = S // 2
+    fill = (*acc, 248) if is_cur else (235, 242, 255, 130)
+    outline = (255, 255, 255, 240) if is_cur else (*acc, 185)
+    r = 30 if is_cur else 21
+    if shape == "star":
+        dr.polygon(_star_points(cx, cy, r + 4, (r + 4) * 0.45, 4), fill=fill, outline=outline)
+    elif shape == "diamond":
+        dr.polygon([(cx, cy - r - 2), (cx + r + 2, cy), (cx, cy + r + 2), (cx - r - 2, cy)], fill=fill, outline=outline)
+    elif shape == "heart":
+        dr.polygon(_heart_points(cx, cy + 2, r / 15.0), fill=fill, outline=outline)
+    elif shape == "square":
+        dr.rounded_rectangle([cx - r, cy - r, cx + r, cy + r], radius=8, fill=fill, outline=outline, width=4)
+    else:
+        dr.ellipse([cx - r, cy - r, cx + r, cy + r], fill=fill, outline=outline, width=4)
+    return im.resize((22, 22), Image.Resampling.LANCZOS)
+
+
+def _apply_bubble_ring(im: Image.Image, filename: str, bcfg: Dict[str, Any]) -> Image.Image:
+    ring = (bcfg.get("ring_style") or "none").strip().lower()
+    if ring == "none" or filename in ("basePage.png", "curPage.png"):
+        return im
+    acc = _hex_to_rgb_psv(bcfg.get("tint_color", "#33ffcc"), (51, 255, 204))
+    w, h = im.size
+    S = 2
+    ov = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(ov)
+
+    if filename in ("notices.png", "notice.png"):
+        # Curved inner glow accent suited to PS Vita's top-right notification bubble
+        if ring in ("neon", "double"):
+            dr.arc([12, -40, w * S + 40, h * S - 12], start=90, end=185, fill=(*acc, 220), width=7)
+            if ring == "double":
+                dr.arc([24, -28, w * S + 28, h * S - 24], start=90, end=185, fill=(255, 255, 255, 195), width=3)
+        elif ring == "glossy":
+            dr.ellipse([28, 10, w * S - 14, h * S // 2], fill=(255, 255, 255, 58))
+        elif ring == "pixel":
+            for deg in range(96, 180, 10):
+                ang = math.radians(deg)
+                px = int(w * S - 10 + math.cos(ang) * (w * S * 0.72))
+                py = int(10 + math.sin(ang) * (h * S * 0.72))
+                dr.rectangle([px - 4, py - 4, px + 4, py + 4], fill=(*acc, 225))
+    else:
+        # 128x128 LiveArea bubble (inscribed inside r=58px so Vita circular crop never clips ring!)
+        cx = cy = (w * S) // 2
+        r = 114  # 57px in 128px space
+        if ring == "glossy":
+            dr.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255, 210), width=6)
+            dr.ellipse([cx - r + 14, cy - r + 10, cx + r - 14, cy - 6], fill=(255, 255, 255, 52))
+        elif ring == "neon":
+            glow_layer = Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
+            ImageDraw.Draw(glow_layer).ellipse([cx - r, cy - r, cx + r, cy + r], outline=(*acc, 210), width=14)
+            glow_layer = glow_layer.filter(ImageFilter.GaussianBlur(radius=6))
+            ov = Image.alpha_composite(ov, glow_layer)
+            dr = ImageDraw.Draw(ov)
+            dr.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(255, 255, 255, 235), width=4)
+        elif ring == "double":
+            dr.ellipse([cx - r, cy - r, cx + r, cy + r], outline=(*acc, 235), width=6)
+            dr.ellipse([cx - r + 14, cy - r + 14, cx + r - 14, cy + r - 14], outline=(255, 255, 255, 210), width=3)
+        elif ring == "pixel":
+            for k in range(28):
+                ang = k * 2 * math.pi / 28
+                px = int(round(cx + math.cos(ang) * (r - 2)))
+                py = int(round(cy + math.sin(ang) * (r - 2)))
+                col = (*acc, 240) if k % 2 == 0 else (255, 255, 255, 225)
+                dr.rectangle([px - 5, py - 5, px + 5, py + 5], fill=col)
+
+    ov_small = ov.resize((w, h), Image.Resampling.LANCZOS)
+    return Image.alpha_composite(im.convert("RGBA"), ov_small).convert("RGB")
+
+
+def render_psv_bubble_asset(filename: str, bubbles_cfg: Optional[Dict[str, Any]] = None) -> Image.Image:
+    """Render any of the 25 PS Vita bubble/notification/page-dot assets with custom overrides,
+    hue/saturation/brightness shifting, duotone/mono tinting, procedural shapes, and ring overlays.
+    """
+    bcfg = {**DEFAULT_PSV_BUBBLES, **(bubbles_cfg or {})}
+    spec = PSV_ICON_SPECS.get(filename)
+    w, h, glyph = spec if spec else (128, 128, "")
+    is_page_dot = filename in ("basePage.png", "curPage.png")
+    is_notice = filename in ("notices.png", "notice.png")
+
+    custom_map = bcfg.get("custom_icons") or {}
+    custom_path = Path(custom_map.get(filename) or "") if custom_map.get(filename) else None
+
+    if custom_path and custom_path.is_file():
+        with Image.open(custom_path) as cim:
+            if is_page_dot:
+                im = ImageOps.fit(cim.convert("RGBA"), (w, h), method=Image.Resampling.LANCZOS)
+            else:
+                im = ImageOps.fit(cim.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
+        # Apply global grade + ring so custom uploads can also harmonize if desired
+        im = _apply_bubble_color_grade(im, bcfg, keep_alpha=is_page_dot)
+        return _apply_bubble_ring(im, filename, bcfg)
+
+    if is_notice and (bcfg.get("notice_shape") or "base") != "base":
+        im = _render_procedural_notice(filename == "notice.png", bcfg["notice_shape"], bcfg)
+        return _apply_bubble_ring(im, filename, bcfg)
+
+    if is_page_dot and (bcfg.get("page_dot_shape") or "base") != "base":
+        return _render_procedural_page_dot(filename == "curPage.png", bcfg["page_dot_shape"], bcfg)
+
+    base_fp = PSV_BASE_ICONS_DIR / filename
+    if base_fp.is_file():
+        with Image.open(base_fp) as bim:
+            im = bim.convert("RGBA") if is_page_dot else bim.convert("RGB")
+        if im.size != (w, h):
+            im = ImageOps.fit(im, (w, h), method=Image.Resampling.LANCZOS)
+        im = _apply_bubble_color_grade(im, bcfg, keep_alpha=is_page_dot)
+        return _apply_bubble_ring(im, filename, bcfg)
+
+    # Clean-room fallback if base asset directory is absent
+    dark = _hex_to_rgb_psv(bcfg.get("tint_dark", "#101224"), (16, 18, 36))
+    acc = _hex_to_rgb_psv(bcfg.get("tint_color", "#33ffcc"), (51, 255, 204))
+    if is_page_dot:
+        return _render_procedural_page_dot(filename == "curPage.png", "circle", bcfg)
+    if is_notice:
+        return _render_procedural_notice(filename == "notice.png", "circle", bcfg)
+    im = Image.new("RGB", (w, h), dark)
+    dr = ImageDraw.Draw(im)
+    pad = max(2, w // 12)
+    dr.ellipse([pad, pad, w - pad - 1, h - pad - 1], fill=dark, outline=acc, width=max(2, w // 24))
+    dr.ellipse([w // 3, h // 3, w - w // 3, h - h // 3], outline=acc, width=max(2, w // 32))
+    return _apply_bubble_ring(im, filename, bcfg)
+
+
+def save_psv_bubble_asset(im: Image.Image, filename: str, out_path: Path) -> Path:
+    if filename in ("basePage.png", "curPage.png"):
+        im.convert("RGBA").save(out_path, format="PNG", optimize=True)
+        return out_path
+    to_index8_png(im, out_path)
+    # Enforce Sony / vtatheme hard 64 KB icon limit
+    if out_path.stat().st_size > 65536:
+        q = im.convert("RGB").quantize(colors=128, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+        q.save(out_path, format="PNG", optimize=True)
+    return out_path
+
+
+def _ensure_psv_icons(
+    out_dir: Path,
+    bubbles_cfg: Optional[Dict[str, Any]] = None,
+) -> None:
+    """Render all 25 PS Vita system icons, notification bubbles, and page dots honoring custom styles."""
+    for fname, _, _ in PSV_REQUIRED_ICONS:
+        im = render_psv_bubble_asset(fname, bubbles_cfg)
+        save_psv_bubble_asset(im, fname, out_dir / fname)
 
 
 def to_index8_png(im: Image.Image, out_path: Path) -> Path:
@@ -263,6 +554,15 @@ def _build_theme_xml(
     safe_prov = xml_escape(provider or "Handheld Studio")
     safe_tid = xml_escape(theme_id)
 
+    bcfg = {**DEFAULT_PSV_BUBBLES, **((anim_cfg or {}).get("bubbles") or {})}
+    bar_col = _hex_to_argb_psv(bcfg.get("bar_color") or "", dark_hex)
+    ind_col = _hex_to_argb_psv(bcfg.get("indicator_color") or "", accent_hex)
+    nf_col = _hex_to_argb_psv(bcfg.get("notice_font_color") or "", "ffffffff")
+    ng_col = _hex_to_argb_psv(bcfg.get("notice_glow_color") or "", accent_hex)
+    nbg_col = _hex_to_argb_psv(bcfg.get("notify_bg_color") or "", dark_hex)
+    nbd_col = _hex_to_argb_psv(bcfg.get("notify_border_color") or "", accent_hex)
+    nft_col = _hex_to_argb_psv(bcfg.get("notify_font_color") or "", "ffffffff")
+
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <theme format-ver="01.00" package="0">
   <InfomationProperty>
@@ -280,18 +580,18 @@ def _build_theme_xml(
     </m_title>
   </InfomationProperty>
   <StartScreenProperty>
-    <m_dateColor>{accent_hex}</m_dateColor>
+    <m_dateColor>{ind_col}</m_dateColor>
     <m_dateLayout>2</m_dateLayout>
     <m_filePath>lockscreen.png</m_filePath>
-    <m_notifyBgColor>{dark_hex}</m_notifyBgColor>
-    <m_notifyBorderColor>{accent_hex}</m_notifyBorderColor>
-    <m_notifyFontColor>ffffffff</m_notifyFontColor>
+    <m_notifyBgColor>{nbg_col}</m_notifyBgColor>
+    <m_notifyBorderColor>{nbd_col}</m_notifyBorderColor>
+    <m_notifyFontColor>{nft_col}</m_notifyFontColor>
   </StartScreenProperty>
   <InfomationBarProperty>
-    <m_barColor>{dark_hex}</m_barColor>
-    <m_indicatorColor>{accent_hex}</m_indicatorColor>
-    <m_noticeFontColor>ffffffff</m_noticeFontColor>
-    <m_noticeGlowColor>{accent_hex}</m_noticeGlowColor>
+    <m_barColor>{bar_col}</m_barColor>
+    <m_indicatorColor>{ind_col}</m_indicatorColor>
+    <m_noticeFontColor>{nf_col}</m_noticeFontColor>
+    <m_noticeGlowColor>{ng_col}</m_noticeGlowColor>
     <m_noNoticeFilePath>notices.png</m_noNoticeFilePath>
     <m_newNoticeFilePath>notice.png</m_newNoticeFilePath>
   </InfomationBarProperty>
@@ -353,8 +653,8 @@ def build_psv_theme(
     out_dir = pdir / "build_psv" / tid
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy base standalone system icons (or generate clean-room 8-bit indexed fallbacks)
-    _ensure_psv_icons(out_dir)
+    # Render all 25 PS Vita system icons, notification bubbles & page dots with active style/hue/custom overrides
+    _ensure_psv_icons(out_dir, cfg.get("bubbles"))
 
     res_str = cfg.get("resolution", "480x272")
     if res_str == "320x176":

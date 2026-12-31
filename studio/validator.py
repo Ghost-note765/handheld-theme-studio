@@ -403,6 +403,9 @@ def validate_psv_theme(theme_dir: str | Path) -> Dict[str, Any]:
         "m_filePath",
         "m_thumbnailFilePath",
         "m_imageFilePath",
+        "m_noNoticeFilePath",
+        "m_newNoticeFilePath",
+        "m_iconFilePath",
     ):
         for el in root.iter(tag):
             if el.text and el.text.strip().endswith(".png"):

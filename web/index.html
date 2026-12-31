@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.28" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.29" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -675,6 +675,142 @@
               </div>
             </div>
 
+            <div class="aqua-group" id="group-psv-bubbles">
+              <input type="file" id="inp-psv-bubble-file" accept="image/*" style="display:none;" />
+              <div class="aqua-group-title">
+                <span>消息提醒气泡、顶栏配色与 21 个系统气泡定制（实时色相 / 质感外环 / 单项换图）</span>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-bub-sync" title="一键同步当前主题配色到气泡与顶栏">同步主题色</button>
+                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-bub-reset" title="恢复原厂气泡风格并清除全部自定义图">全部还原</button>
+                </div>
+              </div>
+
+              <!-- Live PS Vita Topbar + Corner Notification Bubble + Lockscreen Notification Preview -->
+              <div class="psv-bub-stage" id="psv-bub-stage">
+                <div class="psv-prev-topbar" id="psv-prev-topbar">
+                  <span class="psv-prev-ind" id="psv-prev-ind-l">PS Vita · Wi-Fi</span>
+                  <div class="psv-prev-bar-right">
+                    <span class="psv-prev-ind" id="psv-prev-ind-r">23:12  ▮▮▮</span>
+                    <div class="psv-notice-corner" id="psv-prev-notice-idle" data-bub-slot="notices.png" title="平时无新消息气泡 (notices.png) — 点击自定义">
+                      <img id="img-psv-notice-idle" alt="Idle Notice" />
+                    </div>
+                    <div class="psv-notice-corner unread" id="psv-prev-notice-new" data-bub-slot="notice.png" title="有未读消息气泡 (notice.png) — 点击自定义">
+                      <img id="img-psv-notice-new" alt="New Notice" />
+                      <span class="psv-notice-count" id="lbl-psv-notice-count">3</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="psv-prev-lower">
+                  <div class="psv-prev-lock-notify" id="psv-prev-lock-notify">
+                    <div style="font-weight:700;">锁屏消息提醒预览</div>
+                    <div style="opacity:0.88; font-size:10.5px;">来自 Handheld Theme Studio · 新主题已就绪</div>
+                  </div>
+                  <div class="psv-prev-dots">
+                    <img id="img-psv-dot-base1" data-bub-slot="basePage.png" title="未选中页点 (basePage.png) — 点击自定义" alt="Base Dot" />
+                    <img id="img-psv-dot-cur" data-bub-slot="curPage.png" title="当前页点 (curPage.png) — 点击自定义" alt="Cur Dot" />
+                    <img id="img-psv-dot-base2" data-bub-slot="basePage.png" title="未选中页点 (basePage.png) — 点击自定义" alt="Base Dot" />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Quick Style Presets -->
+              <div class="psv-bub-presets" id="psv-bub-presets">
+                <span style="font-size:11px; font-weight:700; color:#334;">一键风格：</span>
+                <button type="button" class="aqua-btn aqua-btn-small" data-bpreset="stock">原版</button>
+                <button type="button" class="aqua-btn aqua-btn-small" data-bpreset="sakura">樱花粉甜</button>
+                <button type="button" class="aqua-btn aqua-btn-small" data-bpreset="cyber">赛博霓虹</button>
+                <button type="button" class="aqua-btn aqua-btn-small" data-bpreset="obsidian">暗夜黑金</button>
+                <button type="button" class="aqua-btn aqua-btn-small" data-bpreset="mint">薄荷清透</button>
+                <button type="button" class="aqua-btn aqua-btn-small" data-bpreset="sunset">落日暖橘</button>
+                <button type="button" class="aqua-btn aqua-btn-small" data-bpreset="mono">极简黑白</button>
+              </div>
+
+              <!-- Hue / Saturation / Brightness + Mode / Ring / Shapes -->
+              <div class="aqua-grid-equal" style="margin-top:8px;">
+                <div>
+                  <div class="form-row">
+                    <label>着色模式：</label>
+                    <select class="aqua-select flex-1" id="sel-psv-bub-mode">
+                      <option value="hsv">原图色相 / 饱和 / 亮度直调</option>
+                      <option value="duotone">双色主题映射（暗底 → 主色）</option>
+                      <option value="mono_tint">单色玻璃徽章着色</option>
+                    </select>
+                  </div>
+                  <div class="form-row">
+                    <label>色相偏移：</label>
+                    <input type="range" class="aqua-slider flex-1" id="sld-psv-bub-hue" min="-180" max="180" step="1" value="0" />
+                    <span style="width:46px; text-align:right; font-family:var(--aqua-mono); font-size:11px;" id="lbl-psv-bub-hue">0°</span>
+                  </div>
+                  <div class="form-row">
+                    <label>饱和度：</label>
+                    <input type="range" class="aqua-slider flex-1" id="sld-psv-bub-sat" min="0" max="200" step="2" value="100" />
+                    <span style="width:46px; text-align:right; font-family:var(--aqua-mono); font-size:11px;" id="lbl-psv-bub-sat">100%</span>
+                  </div>
+                  <div class="form-row" style="margin-bottom:0;">
+                    <label>亮度：</label>
+                    <input type="range" class="aqua-slider flex-1" id="sld-psv-bub-bri" min="40" max="160" step="2" value="100" />
+                    <span style="width:46px; text-align:right; font-family:var(--aqua-mono); font-size:11px;" id="lbl-psv-bub-bri">100%</span>
+                  </div>
+                </div>
+                <div>
+                  <div class="form-row">
+                    <label>气泡外环：</label>
+                    <select class="aqua-select flex-1" id="sel-psv-bub-ring">
+                      <option value="none">无外环（原厂样式）</option>
+                      <option value="glossy">水晶高光环（Glossy）</option>
+                      <option value="neon">霓虹细边发光环（Neon）</option>
+                      <option value="double">精致双圈描边（Double）</option>
+                      <option value="pixel">复古像素点阵环（Pixel）</option>
+                    </select>
+                  </div>
+                  <div class="form-row">
+                    <label>消息气泡形：</label>
+                    <select class="aqua-select flex-1" id="sel-psv-notice-shape">
+                      <option value="base">原图气泡（跟随色相/自传）</option>
+                      <option value="circle">程序生成 · 玻璃圆球</option>
+                      <option value="star">程序生成 · 五角星徽章</option>
+                      <option value="heart">程序生成 · 爱心徽章</option>
+                      <option value="diamond">程序生成 · 菱形晶石</option>
+                      <option value="cat">程序生成 · 猫耳气泡</option>
+                    </select>
+                  </div>
+                  <div class="form-row" style="margin-bottom:0;">
+                    <label>翻页点样式：</label>
+                    <select class="aqua-select flex-1" id="sel-psv-dot-shape">
+                      <option value="base">原厂圆点（跟随色相/自传）</option>
+                      <option value="circle">发光圆点</option>
+                      <option value="star">四角星</option>
+                      <option value="diamond">菱形</option>
+                      <option value="heart">小爱心</option>
+                      <option value="square">圆角方块</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 9 Swatches: Bubble Tint + Topbar + Notification + Lockscreen -->
+              <div class="psv-bub-swatches" id="psv-bub-swatches">
+                <label class="swatch-item"><input type="color" id="col-psv-tint" value="#33ffcc" /><span>主色/光环</span></label>
+                <label class="swatch-item"><input type="color" id="col-psv-dark" value="#101224" /><span>双色暗部</span></label>
+                <label class="swatch-item"><input type="color" id="col-psv-bar" value="#090812" /><span>顶栏底色</span></label>
+                <label class="swatch-item"><input type="color" id="col-psv-ind" value="#33ffcc" /><span>顶栏图标</span></label>
+                <label class="swatch-item"><input type="color" id="col-psv-nfont" value="#ffffff" /><span>消息数字</span></label>
+                <label class="swatch-item"><input type="color" id="col-psv-nglow" value="#33ffcc" /><span>消息光晕</span></label>
+                <label class="swatch-item"><input type="color" id="col-psv-nbg" value="#090812" /><span>锁屏底色</span></label>
+                <label class="swatch-item"><input type="color" id="col-psv-nbd" value="#33ffcc" /><span>锁屏边框</span></label>
+                <label class="swatch-item"><input type="color" id="col-psv-nft" value="#ffffff" /><span>锁屏文字</span></label>
+              </div>
+
+              <!-- 4 Special Bubble Slots + 21 System App Bubbles -->
+              <div class="psv-bub-section-label">消息气泡 &amp; 翻页点（点击换图 / 视频截帧 / 还原）</div>
+              <div class="psv-special-grid" id="psv-special-bubbles"></div>
+              <div class="psv-bub-section-label">
+                <span>21 个系统应用气泡（17 官方 + 4 vtatheme 扩展 · 点击任意气泡可独立换图或视频截帧）</span>
+                <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-bub-toggle-grid">收起列表</button>
+              </div>
+              <div class="psv-app-bubbles-grid" id="psv-app-bubbles-grid"></div>
+            </div>
+
             <div class="aqua-group">
               <div class="aqua-group-title">
                 <span>多页循环片段编排（支持左右调序与单页秒数精调）</span>
@@ -779,6 +915,6 @@
     </div>
   </main>
 
-  <script src="/app.js?v=1.0.30"></script>
+  <script src="/app.js?v=1.0.31"></script>
 </body>
 </html>

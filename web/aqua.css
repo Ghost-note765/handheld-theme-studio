@@ -2456,4 +2456,240 @@ html, body {
   background: #fff0f0;
 }
 
+/* --- PS Vita Notification Bubble & 21 System Icon Studio --- */
+.psv-bub-stage {
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid #5a667c;
+  background: linear-gradient(135deg, #1b2436 0%, #2b3a58 52%, #1d273b 100%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 2px 6px rgba(0,0,0,0.16);
+  margin-bottom: 10px;
+}
+.psv-prev-topbar {
+  height: 36px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #090812;
+  border-bottom: 1px solid rgba(255,255,255,0.14);
+}
+.psv-prev-ind {
+  font-size: 11px;
+  font-weight: 700;
+  color: #33ffcc;
+  letter-spacing: 0.02em;
+}
+.psv-prev-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.psv-notice-corner {
+  position: relative;
+  width: 34px;
+  height: 31px;
+  border-radius: 0 0 0 26px;
+  overflow: hidden;
+  border: 1.5px solid rgba(255,255,255,0.45);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.12s;
+}
+.psv-notice-corner:hover {
+  transform: scale(1.08);
+}
+.psv-notice-corner.unread {
+  box-shadow: 0 0 10px var(--psv-nglow, #33ffcc);
+}
+.psv-notice-corner img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.psv-notice-count {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.85);
+  pointer-events: none;
+}
+.psv-prev-lower {
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.psv-prev-lock-notify {
+  flex: 1;
+  max-width: 360px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: #090812;
+  border: 1.5px solid #33ffcc;
+  color: #ffffff;
+  font-size: 11px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+}
+.psv-prev-dots {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border-radius: 99px;
+  background: rgba(0,0,0,0.28);
+}
+.psv-prev-dots img {
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+.psv-bub-presets {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.psv-bub-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-top: 10px;
+  padding: 7px 9px;
+  background: rgba(255,255,255,0.68);
+  border: 1px solid #cdd5e0;
+  border-radius: 5px;
+}
+.psv-bub-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 10px 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2b3c54;
+}
+.psv-special-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.psv-bub-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #c5cdd8;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f5fa 100%);
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+.psv-bub-card:hover {
+  border-color: var(--ui-gel-deep);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+}
+.psv-bub-card img {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #141926;
+  border: 1.5px solid rgba(0,0,0,0.22);
+  flex-shrink: 0;
+}
+.psv-bub-card.is-notice img {
+  border-radius: 6px 4px 6px 16px;
+  width: 38px;
+  height: 34px;
+}
+.psv-bub-card.is-dot img {
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: 6px;
+  object-fit: contain;
+}
+.psv-bub-card-info {
+  min-width: 0;
+  flex: 1;
+}
+.psv-bub-card-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1f2d40;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.psv-bub-card-sub {
+  font-size: 9.5px;
+  color: #607084;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.psv-bub-custom-tag {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--ui-gel-deep);
+  color: #fff;
+}
+.psv-app-bubbles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 7px;
+}
+.psv-app-bubbles-grid.collapsed {
+  display: none;
+}
+.psv-app-bub-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 4px 5px;
+  border-radius: 7px;
+  border: 1px solid #cdd4df;
+  background: linear-gradient(180deg, #ffffff 0%, #f2f5fa 100%);
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.12s;
+}
+.psv-app-bub-tile:hover {
+  transform: translateY(-1px);
+  border-color: var(--ui-gel-deep);
+}
+.psv-app-bub-tile img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.28), inset 0 1px 2px rgba(255,255,255,0.55);
+  background: #141926;
+}
+.psv-app-bub-tile span {
+  font-size: 10px;
+  color: #243347;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 
