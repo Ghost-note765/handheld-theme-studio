@@ -2819,12 +2819,16 @@
     }
     const touchesPsv = selected.some((c) => c.platform === "psv") && $("chk-deploy-appdb").checked;
     const names = selected.map((c) => c.name).join("、");
+    const forceNow = !!$("chk-deploy-force")?.checked;
+    const modeNote = forceNow
+      ? "【已勾选强制覆盖】将重新上传全部文件。"
+      : "【默认智能增量同步】自动跳过掌机上未改动的大文件（3DS ZIP / PSV VTV / AT9），仅补传改动文件与新改图标。";
     openSheet({
       icon: ICON_CAUTION,
       title: `确认推送 ${labelText} 至 ${selected.length} 台掌机？`,
       desc: touchesPsv
-        ? `目标设备：${names}（多台并行直推）。推送前将强制执行双平台安全闸门；PSV 写入 app.db 前自动备份并 8KB 事务回读校验。`
-        : `目标设备：${names}（多台并行直推）。推送前将强制复验 3DS 立体声 BCSTM 与解码回环，不通过即拦截。`,
+        ? `目标设备：${names}（每机单连接并行直推）。${modeNote} PSV 批量合并为 1 次 app.db 事务写入（全已注册则免写）。`
+        : `目标设备：${names}（每机单连接并行直推）。${modeNote} 推送前强制复验 3DS 立体声安全闸门。`,
       buttons: [
         { label: "取消", onClick: closeSheet },
         {
@@ -3254,6 +3258,13 @@
     if ($("btn-menu-about")) $("btn-menu-about").onclick = openAboutSheet;
     if ($("btn-menu-help")) $("btn-menu-help").onclick = openAboutSheet;
     if ($("btn-status-credits")) $("btn-status-credits").onclick = openAboutSheet;
+    if ($("sel-ui-lang")) {
+      $("sel-ui-lang").onchange = (e) => {
+        const lang = e.target.value || "zh";
+        if (window.HTS_I18N) window.HTS_I18N.apply(lang);
+        savePrefsToDisk({ ui_lang: lang });
+      };
+    }
 
     $("drawer-search").oninput = renderDrawer;
     if ($("drawer-folder-filter")) {
@@ -4596,6 +4607,8 @@
         state.collapsedFolders = pf.collapsed_folders;
         renderDrawer();
       }
+      const savedLang = pf.ui_lang || localStorage.getItem("hts_ui_lang") || "zh";
+      if (window.HTS_I18N) window.HTS_I18N.apply(savedLang);
       apply3dsFilterClasses();
       applyPsvFilterClasses();
       update3dsPreviewImages();

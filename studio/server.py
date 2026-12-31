@@ -49,7 +49,7 @@ from .config import (
     required_tool_keys,
     resolve_tools,
 )
-from .deployer import deploy_3ds_project, deploy_psv_project, probe_all_consoles
+from .deployer import deploy_3ds_project, deploy_batch_fleet, deploy_psv_project, probe_all_consoles
 from .importer import import_existing_library
 from .media import (
     download_media_url,
@@ -1352,47 +1352,17 @@ class StudioHandler(BaseHTTPRequestHandler):
                 selected_consoles = [c for c in all_consoles if not console_ids or c["id"] in console_ids]
 
                 def _do_deploy(log_cb, prog_cb):
-                    import concurrent.futures
-
-                    summary: List[Dict[str, Any]] = []
-                    total = max(1, len(project_ids))
-                    c3 = [c for c in selected_consoles if c["platform"] == "3ds"]
-                    cp = [c for c in selected_consoles if c["platform"] == "psv"]
-                    for idx, pid in enumerate(project_ids):
-                        proj = load_project(pid)
-                        if not proj:
-                            log_cb(f"Skipping unknown project: {pid}")
-                            continue
-                        prog_cb(int((idx / total) * 90) + 5)
-                        item_res: Dict[str, Any] = {"project_id": pid}
-                        has_3ds = bool(c3 and proj["build"].get("zip_3ds_path") and Path(proj["build"]["zip_3ds_path"]).is_file())
-                        has_psv = bool(cp and proj["build"].get("dir_psv_path") and Path(proj["build"]["dir_psv_path"]).is_dir())
-                        # True N-handed parallel deploy: push ALL 3DS + ALL PS Vita consoles simultaneously!
-                        with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, (1 if has_3ds else 0) + (len(cp) if has_psv else 0))) as ex:
-                            futs = {}
-                            if has_3ds:
-                                futs["3ds"] = ex.submit(deploy_3ds_project, proj, c3, force=force, log_cb=log_cb)
-                            if has_psv:
-                                for vi, vconsole in enumerate(cp):
-                                    futs[f"psv_{vi}"] = ex.submit(
-                                        deploy_psv_project, proj, vconsole, register_db=register_db, force=force, log_cb=log_cb
-                                    )
-                            psv_results = []
-                            for k, fut in futs.items():
-                                try:
-                                    r = fut.result()
-                                except Exception as ex_err:
-                                    log_cb(f"[{k}] ERROR: {ex_err}")
-                                    r = {"passed": False, "error": str(ex_err)}
-                                if k == "3ds":
-                                    item_res["3ds"] = r
-                                else:
-                                    psv_results.append(r)
-                            if psv_results:
-                                item_res["psv"] = psv_results[0] if len(psv_results) == 1 else psv_results
-                        summary.append(item_res)
-                    prog_cb(100)
-                    return {"deployed": summary}
+                    projs = [p for p in (load_project(pid) for pid in project_ids) if p]
+                    if not projs:
+                        raise RuntimeError("No valid projects to deploy")
+                    return deploy_batch_fleet(
+                        projs,
+                        selected_consoles,
+                        register_db=register_db,
+                        force=force,
+                        log_cb=log_cb,
+                        prog_cb=prog_cb,
+                    )
 
                 jid = start_job("deploy", ",".join(project_ids[:3]), _do_deploy)
                 self._send_json({"job_id": jid}, 202)
