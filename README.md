@@ -1,25 +1,38 @@
 # Handheld Theme Studio
 
-100% local Mac OS X Aqua (2000) workstation (macOS & Windows) for creating, validating, and deploying **Nintendo 3DS (Anemone3DS)** themes and **PS Vita (`vtatheme.suprx`)** multi-page dynamic video themes.
+Mac OS X Aqua (2000) 风格的本地掌机主题工作站，一站完成 **Nintendo 3DS（Anemone3DS）** 与 **PS Vita（`vtatheme.suprx` 动态壁纸）** 的选帧、构图、实机预览、防变砖安检与局域网 FTP 批量推送。支持 **macOS（Apple Silicon）** 与 **Windows 10/11**，内置简体中文 / 繁體中文 / English / 日本語。
 
-## Local-Only Privacy & Architecture
-- Runs strictly on `127.0.0.1` (localhost-only, zero cloud servers, zero telemetry, zero AI API calls).
-- Works 100% offline with local MP4 / MP3 / M4A / PNG files and LAN FTP console deployment.
-- Network is only used optionally when you paste a YouTube / Bilibili URL (`yt-dlp`) or run first-time Windows setup.
+> A 100% local Mac OS X Aqua (2000) workstation for creating, validating, and deploying **Nintendo 3DS (Anemone3DS)** themes and **PS Vita (`vtatheme.suprx`)** multi-page dynamic video themes.
 
-## Quick Start
+## 下载与快速开始 / Download & Quick Start
 
-### macOS
-1. Place external CLI binaries (`kame-tools`, `brstm_converter`, `at9` + `libat9codec.dylib`, optional `yt-dlp`) in `bin/` (or on `PATH`).
-2. Run `python3 build_app_bundle.py` once to generate `Handheld Theme Studio.app`, then double-click it (starts `http://127.0.0.1:18420` and opens your browser).
-- Uses native macOS `AVFoundation` (`bin/hts-media`) and `afconvert` — zero `ffmpeg` required.
+普通用户推荐直接前往 [**Releases**](https://github.com/Ghost-note765/handheld-theme-studio/releases) 下载对应系统的便携压缩包：
 
-### Windows 10 / 11
-1. First time only, right-click `scripts\setup_windows.ps1` → **Run with PowerShell** (installs `pillow`, `numpy`, `ffmpeg`, `yt-dlp.exe`, `at9.exe`, and checks `kame-tools.exe` + `brstm_converter.exe` in `bin\`).
-2. Double-click **`Launch Handheld Theme Studio.vbs`** (silent, no CMD window) or `Launch Handheld Theme Studio.bat`.
-- Uses `ffmpeg` / `ffprobe` backend automatically with `CREATE_NO_WINDOW` (no flashing console popups).
+- **macOS (Apple Silicon)**：下载 `Handheld-Theme-Studio-v1.2.0-macos-arm64.zip`，解压后双击 `Handheld Theme Studio.app`（内置工具链与 Python 依赖，免装 `ffmpeg`）。首次若遇系统拦截，右键 → 打开，或终端执行 `xattr -cr "Handheld Theme Studio.app"`。
+- **Windows 10 / 11**：下载 `Handheld-Theme-Studio-v1.2.0-win64-portable.zip`，首次右键运行 `scripts\setup_windows.ps1` 安装依赖，日常双击 `Launch Handheld Theme Studio.vbs` 无黑框启动。
 
-### CLI (macOS & Windows)
+### 从源码运行 / Run from Source
+
+```bash
+pip install -r requirements.txt
+# macOS: 生成本地 .app 后双击，或直接起本地服务
+python3 build_app_bundle.py
+python3 -m studio serve --port 18420
+```
+
+## 核心特性 / Highlights
+
+- **100% 本地离线优先**：仅监听 `127.0.0.1`，零云端上传、零遥测；支持本地 MP4 / MP3 / M4A / PNG，也支持粘贴 YouTube / B站（BV / `b23.tv` / 分P / 分享文案）自动拉流抽帧。
+- **真实 3DS / 2DS 家族实机预览**：收录 New 3DS LL / New 3DS 小三 / Old 3DS LL / Old 3DS 小三 / New 2DS LL 共 18 款考据实机壳色（按真实展开内面、边框、按键与物理转轴比例还原），支持 `★` 一键收藏与壳体按键交互、TN/IPS 屏幕滤镜、双屏直拖构图与竖屏跨轴连图。
+- **PS Vita 多页动态壁纸 & 气泡工坊**：支持多页 VTV1 循环片段编排、流畅度预算、15 种 `vtatheme` 翻页动效试看、21 个系统应用气泡与消息气泡实时调色/渐变/单项换图。
+- **不可绕过的硬件安全闸门**：
+  1. **3DS `bgm.bcstm` 防死机安检**：强制立体声（`ch=2`）、`INFO=0x100`、`Track[0]=[0,1]`、`16000 Hz` DSP-ADPCM、`<= 3.21 MiB` 与回环解码核验，单声道直接拦截。
+  2. **PS Vita VTA 安检**：校验 `VTV1` 逐帧 zlib 解压、8-bit 索引 PNG、`theme.xml` 与 `< 5 MiB` `bgm.at9`。
+  3. **PSV `app.db` 事务写入与自动回滚**：推送前先备份 `app.db` 至本地，按安全 `8192` 字节块上传后逐字节回读校验 SHA-256 与 SQLite 完整性，异常自动回滚。
+- **多机并行增量推送**：支持同时勾选多台 3DS 与 PS Vita 并行 FTP 推送，按 SHA-256 增量跳过未改动大文件。
+
+## CLI 命令
+
 ```bash
 python3 -m studio serve --port 18420
 python3 -m studio import-existing
@@ -29,23 +42,17 @@ python3 -m studio validate /path/to/theme.zip
 python3 -m studio deploy <project_id>
 ```
 
-## Non-Bypassable Hardware Safety Gates
+## 开源致谢与许可 / Credits & Licenses
 
-1. **3DS `bgm.bcstm` Anti-Freeze Gate**: Enforces strict Stereo (`ch=2`), `INFO=0x100`, `Track[0]=[0,1]`, DSP-ADPCM (`codec=2`), standard sample rate (`16000 Hz`), `<= 3,371,008 B`, and round-trip decode via `brstm_converter`. Mono BCSTM is unconditionally blocked.
-2. **PS Vita VTA Gate**: Enforces `VTV1` header + frame-by-frame zlib decompression integrity, 8-bit indexed PNG (`mode=P`), clean `theme.xml` (`start="afterFade"`, no `<MusicUI>`), and `< 5 MiB` `bgm.at9`.
-3. **Transactional PSV `app.db` Registration**: Downloads `/ur0:/shell/db/app.db` → saves timestamped backup in `workspace/backups/` → writes UTF-16-LE BLOBs → uploads with safe `8192`-byte FTP blocksize → reads back byte-for-byte SHA-256 + `PRAGMA integrity_check == ok` → auto-rolls back on any mismatch.
+详见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`LICENSE`](LICENSE)：
 
-## Open-Source Credits & Licenses
-
-See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [`LICENSE`](LICENSE) (also accessible inside the app via **菜单栏 → 关于与开源声明**, **工具栏 → 开源致谢**, or **底栏 → 第三方开源声明**):
-
-- **at9codec** by Slyfalco (MIT with attribution requirement):
+- **at9codec** by Slyfalco (MIT with attribution):
   > Uses at9codec, an independent clean-room AT9 codec implementation written by Slyfalco - https://github.com/Slyfalco/at9codec
-- **Vita-Theme-Architect / vtatheme (`vtatheme.suprx` & VTV1 format)** by Slyfalco — https://github.com/Slyfalco/Vita-Theme-Architect
-- **kame-tools** by beelzy (GPL-3.0, isolated external CLI subprocess) — https://gitlab.com/beelzy/kame-tools
-- **OpenRevolution (`brstm_converter`)** by I.C. / ic-scm (GPL-3.0, isolated external CLI subprocess) — https://github.com/ic-scm/OpenRevolution
-- **Anemone3DS** by astronautlevel2 & contributors (format compatibility) — https://github.com/astronautlevel2/Anemone3DS
-- **yt-dlp** (The Unlicense, optional external CLI subprocess — YouTube & Bilibili) — https://github.com/yt-dlp/yt-dlp
-- **FFmpeg / FFprobe** (LGPL/GPL, optional Windows/Linux media backend subprocess) — https://ffmpeg.org
+- **Vita-Theme-Architect / vtatheme (`vtatheme.suprx` & VTV1)** by Slyfalco — https://github.com/Slyfalco/Vita-Theme-Architect
+- **kame-tools** by beelzy (GPL-3.0, external CLI subprocess) — https://gitlab.com/beelzy/kame-tools
+- **OpenRevolution (`brstm_converter`)** by I.C. / ic-scm (GPL-3.0, external CLI subprocess) — https://github.com/ic-scm/OpenRevolution
+- **Anemone3DS** by astronautlevel2 & contributors — https://github.com/astronautlevel2/Anemone3DS
+- **yt-dlp** (The Unlicense) — https://github.com/yt-dlp/yt-dlp
+- **FFmpeg / FFprobe** (LGPL/GPL) — https://ffmpeg.org
 - **Pillow** (MIT-CMU) & **NumPy** (BSD-3-Clause)
 - **UI Design Heritage**: Mac OS X Aqua Human Interface Guidelines (Preliminary, September 8, 2000).

@@ -20,7 +20,7 @@ from build_app_bundle import render_aqua_icon
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 MAC_GUIDE = """Handheld Theme Studio — macOS (Apple Silicon) 独立便携版使用说明
 ==============================================================
