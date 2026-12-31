@@ -853,6 +853,9 @@ def build_psv_theme(
     proj["build"]["last_built_at"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     proj["build"]["dir_psv_path"] = str(out_dir)
     proj["build"]["validation_psv"] = val
+    for pg in proj.get("theme_psv", {}).get("pages") or []:
+        if isinstance(pg, dict):
+            pg["clip_dirty"] = False
     save_project(proj)
 
     if not val["passed"]:

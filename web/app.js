@@ -2119,7 +2119,13 @@
       const card = document.createElement("div");
       card.className = "psv-page-card";
       const wantAnim = $("chk-psv-animate")?.checked !== false;
-      const imgSrc = hasBuiltPsv
+      const curFps = Number($("sel-psv-fps")?.value || fpsVal || 6);
+      const curRes = $("sel-psv-res")?.value || p.theme_psv?.resolution || "480x272";
+      const curDur = Math.max(0.8, Math.min(8.0, Math.round((endVal - startVal) * 10) / 10));
+      const clipUrl = `/api/projects/${encodeURIComponent(p.id)}/clip_preview?start=${startVal.toFixed(1)}&dur=${curDur.toFixed(1)}&fps=${curFps}&res=${encodeURIComponent(curRes)}`;
+      const imgSrc = (hasVideo && wantAnim && (pg.clip_dirty || !hasBuiltPsv))
+        ? clipUrl
+        : hasBuiltPsv
         ? `/api/projects/${encodeURIComponent(p.id)}/preview?kind=${wantAnim ? "psv_anim" : "psv_p"}${idx + 1}`
         : hasVideo
         ? buildPsvFrameUrl(p.id, startVal)
@@ -2164,19 +2170,19 @@
 
       card.querySelector('[data-mv="-1"]').onclick = async () => {
         [pages[idx - 1], pages[idx]] = [pages[idx], pages[idx - 1]];
-        pages.forEach((x, i) => (x.page = i + 1));
+        pages.forEach((x, i) => { x.page = i + 1; x.clip_dirty = true; });
         await persistCurrent();
         renderPsvPages(p, dur);
       };
       card.querySelector('[data-mv="1"]').onclick = async () => {
         [pages[idx + 1], pages[idx]] = [pages[idx], pages[idx + 1]];
-        pages.forEach((x, i) => (x.page = i + 1));
+        pages.forEach((x, i) => { x.page = i + 1; x.clip_dirty = true; });
         await persistCurrent();
         renderPsvPages(p, dur);
       };
       card.querySelector('[data-del="1"]').onclick = async () => {
         pages.splice(idx, 1);
-        pages.forEach((x, i) => (x.page = i + 1));
+        pages.forEach((x, i) => { x.page = i + 1; x.clip_dirty = true; });
         await persistCurrent();
         renderPsvPages(p, dur);
         updatePsvFluidityBar();
@@ -2193,6 +2199,32 @@
       const prevBtn = card.querySelector("[data-preview-clip]");
       const img = card.querySelector("img");
       const scrubPage = createLiveScrubber(() => img);
+      let clipReqGen = 0;
+
+      function playClipLoop() {
+        if (!img || !hasVideo) return;
+        const myGen = ++clipReqGen;
+        const s = Number(inNum.value);
+        const dSec = Math.max(0.8, Math.min(8.0, Number(outNum.value) - s));
+        const fpsNow = Number($("sel-psv-fps").value || 6);
+        const resNow = $("sel-psv-res").value || "480x272";
+        prevBtn.textContent = "生成动图…";
+        prevBtn.disabled = true;
+        const url = `/api/projects/${encodeURIComponent(p.id)}/clip_preview?start=${s.toFixed(1)}&dur=${dSec.toFixed(1)}&fps=${fpsNow}&res=${encodeURIComponent(resNow)}`;
+        const loader = new Image();
+        loader.onload = () => {
+          if (myGen !== clipReqGen) return;
+          img.src = url;
+          prevBtn.textContent = "重播此段";
+          prevBtn.disabled = false;
+        };
+        loader.onerror = () => {
+          if (myGen !== clipReqGen) return;
+          prevBtn.textContent = "试播此段";
+          prevBtn.disabled = false;
+        };
+        loader.src = url;
+      }
 
       function syncIO(newIn, newOut, previewTime, immediate, save) {
         const s = Math.max(0, Math.min(dur - 0.8, Math.round(newIn * 10) / 10));
@@ -2213,10 +2245,18 @@
         pg.start_sec = s;
         pg.end_sec = e;
         pg.duration_sec = dSec;
+        pg.clip_dirty = true;
+        // Cancel any previous in-flight animated loop while scrubbing
+        clipReqGen += 1;
         if (img && hasVideo) {
           scrubPage(buildPsvFrameUrl(p.id, previewTime), immediate);
         }
-        if (save) persistCurrent();
+        if (save) {
+          persistCurrent();
+          if ($("chk-psv-animate")?.checked !== false && hasVideo) {
+            playClipLoop();
+          }
+        }
       }
 
       // Moving In keeps stored clip duration (safe even on click-jump!) and previews In frame live
@@ -2252,27 +2292,7 @@
       };
 
       // Live animated loop preview of exact [In -> Out] clip before full build!
-      prevBtn.onclick = () => {
-        if (!img || !hasVideo) return;
-        const s = Number(inNum.value);
-        const dSec = Math.max(0.8, Math.min(8.0, Number(outNum.value) - s));
-        const fpsNow = Number($("sel-psv-fps").value || 6);
-        const resNow = $("sel-psv-res").value || "480x272";
-        prevBtn.textContent = "生成中…";
-        prevBtn.disabled = true;
-        const url = `/api/projects/${encodeURIComponent(p.id)}/clip_preview?start=${s.toFixed(1)}&dur=${dSec.toFixed(1)}&fps=${fpsNow}&res=${encodeURIComponent(resNow)}`;
-        const loader = new Image();
-        loader.onload = () => {
-          img.src = url;
-          prevBtn.textContent = "试播此段";
-          prevBtn.disabled = false;
-        };
-        loader.onerror = () => {
-          prevBtn.textContent = "试播失败";
-          prevBtn.disabled = false;
-        };
-        loader.src = url;
-      };
+      prevBtn.onclick = () => playClipLoop();
       grid.appendChild(card);
     });
   }
@@ -4264,7 +4284,7 @@
       if (!state.current) return;
       const pages = state.current.theme_psv.pages || [];
       pages.sort((a, b) => Number(a.start_sec || 0) - Number(b.start_sec || 0));
-      pages.forEach((x, i) => (x.page = i + 1));
+      pages.forEach((x, i) => { x.page = i + 1; x.clip_dirty = true; });
       await persistCurrent();
       renderCurrentProject();
       setStatus("已按视频时间轴先后重排 PSV 页面");
@@ -4273,7 +4293,7 @@
       if (!state.current) return;
       const pages = state.current.theme_psv.pages || [];
       const last = pages.length ? Number(pages[pages.length - 1].start_sec || 0) : 10;
-      pages.push({ page: pages.length + 1, start_sec: Math.round((last + 15) * 10) / 10, label: `Page ${pages.length + 1}` });
+      pages.push({ page: pages.length + 1, start_sec: Math.round((last + 15) * 10) / 10, label: `Page ${pages.length + 1}`, clip_dirty: true });
       await persistCurrent();
       renderCurrentProject();
     };
