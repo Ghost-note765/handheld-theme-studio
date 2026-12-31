@@ -2286,6 +2286,22 @@ html, body {
   max-width: 318px;
   cursor: pointer;
 }
+.showcase-3ds-shell {
+  width: 100%;
+  max-width: 392px;
+  cursor: pointer;
+  margin: 0 auto;
+}
+.showcase-3ds-shell .n3ds-screen-top,
+.showcase-3ds-shell .n3ds-screen-bot {
+  cursor: pointer;
+}
+.showcase-3ds-shell .n3ds-abxy button,
+.showcase-3ds-shell .n3ds-pill-key,
+.showcase-3ds-shell .n3ds-side-dot-row,
+.showcase-3ds-shell .n3ds-cstick {
+  pointer-events: none;
+}
 .mini-3ds-top {
   width: 100%;
   aspect-ratio: 400 / 240;

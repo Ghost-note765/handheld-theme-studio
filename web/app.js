@@ -293,6 +293,7 @@
     // Rendered screen height = 172.8px for 240 3DS px (0.72 CSS px / 3DS px); fixed bezel+border overhead = 26px
     const barH = Math.max(12, Math.round(h * 0.72 - 26));
     if ($("n3ds-hinge-bar")) $("n3ds-hinge-bar").style.height = `${barH}px`;
+    if ($("sc-3ds-hinge-bar")) $("sc-3ds-hinge-bar").style.height = `${Math.max(10, Math.round(barH * 0.85))}px`;
     if ($("lbl-3ds-hinge")) $("lbl-3ds-hinge").textContent = `${h}px (${preset.hingeMm || ""})`;
   }
 
@@ -973,7 +974,8 @@
   function renderCurrentProject() {
     const p = state.current;
     if (!p) return;
-    const dur = Math.max(30, Math.round((p.source?.duration_sec || 240) * 10) / 10);
+    const rawDur = Number(p.source?.duration_sec || 0);
+    const dur = rawDur > 1 ? Math.max(5, Math.round(rawDur * 10) / 10) : 240;
 
     // Tab 1: Ingest
     $("inp-title").value = p.title || "";
@@ -1099,8 +1101,9 @@
     $("chk-3ds-reuse-bgm").checked = c3.reuse_existing_bgm !== false;
     const bgmStart = Math.max(0, numOr(c3.bgm_start_sec, 0));
     if ($("sld-3ds-bgm-start")) {
-      $("sld-3ds-bgm-start").max = Math.max(60, Math.round(dur));
-      $("sld-3ds-bgm-start").value = bgmStart.toFixed(1);
+      const maxStart = rawDur > 10 ? Math.max(0, Math.round(rawDur - 5)) : Math.max(60, Math.round(dur));
+      $("sld-3ds-bgm-start").max = maxStart;
+      $("sld-3ds-bgm-start").value = Math.min(maxStart, bgmStart).toFixed(1);
     }
     if ($("lbl-3ds-bgm-start")) $("lbl-3ds-bgm-start").textContent = `${bgmStart.toFixed(1)}s`;
     $("sld-3ds-bgm-max").value = c3.bgm_max_sec || 170;
@@ -1154,14 +1157,31 @@
     const psvPages = (p.theme_psv?.pages || []).length || 7;
 
     if (has3ds || hasPsv) {
+      const pagesArr = p.theme_psv?.pages || [];
+      const totalPsvP = Math.max(1, pagesArr.length || 7);
       const thumbsHtml = hasPsv
-        ? Array.from({ length: Math.min(psvPages, 7) }, (_, i) => {
+        ? Array.from({ length: totalPsvP }, (_, i) => {
             const pnum = i + 1;
+            const pg = pagesArr[i];
+            const thumbSrc = (hasVid && pg?.clip_dirty)
+              ? buildPsvFrameUrl(p.id, numOr(pg.start_sec, 15))
+              : `/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_p${pnum}`;
             return `<div class="mini-psv-thumb ${pnum === 1 ? "active" : ""}" data-psv-p="${pnum}" title="切换预览 Page ${pnum}">
-              <img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_p${pnum}" alt="P${pnum}" />
+              <img src="${thumbSrc}" alt="P${pnum}" />
             </div>`;
           }).join("")
         : "";
+      const psvMainSrc = (idx0) => {
+        const pg = pagesArr[idx0];
+        if (hasVid && pg?.clip_dirty) {
+          const s = numOr(pg.start_sec, 15);
+          const d = Math.max(0.8, Math.min(8.0, numOr(pg.duration_sec, 3.5)));
+          const f = numOr(p.theme_psv?.fps, 6);
+          const r = p.theme_psv?.resolution || "480x272";
+          return `/api/projects/${encodeURIComponent(p.id)}/clip_preview?start=${s.toFixed(1)}&dur=${d.toFixed(1)}&fps=${f}&res=${encodeURIComponent(r)}`;
+        }
+        return `/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_anim${idx0 + 1}`;
+      };
 
       showcase.innerHTML = `
         <div class="showcase-grid" style="margin-bottom:${strip.length ? "14px" : "0"};">
@@ -1173,10 +1193,57 @@
             <div class="showcase-body">
               ${
                 has3ds
-                  ? `<div class="mini-3ds-frame" id="frame-sc-3ds" title="点击进入 3DS 双屏工位">
-                      <div class="mini-3ds-top"><img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top" alt="3DS Top" /></div>
-                      <div class="mini-3ds-hinge"></div>
-                      <div class="mini-3ds-bot"><img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot" alt="3DS Bottom" /></div>
+                  ? `<div class="n3ds-shell showcase-3ds-shell" id="frame-sc-3ds" title="点击进入 3DS 双屏工位">
+                      <div class="n3ds-lid">
+                        <div class="n3ds-lid-topmeta">
+                          <span class="n3ds-cam-dot"></span>
+                          <span class="n3ds-3d-led"></span>
+                        </div>
+                        <div class="n3ds-lid-row">
+                          <div class="n3ds-speaker-dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                          <div class="n3ds-bezel-top">
+                            <div class="n3ds-screen-top">
+                              <img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_top" alt="3DS Top" />
+                            </div>
+                          </div>
+                          <div class="n3ds-speaker-dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                        </div>
+                      </div>
+                      <div class="n3ds-hinge" id="sc-3ds-hinge-bar" style="height:20px;">
+                        <span style="width:6px;"></span>
+                        <span class="n3ds-hinge-led"></span>
+                      </div>
+                      <div class="n3ds-deck">
+                        <div class="n3ds-deck-main">
+                          <div class="n3ds-ctrl-col">
+                            <div class="n3ds-cpad-well"><div class="n3ds-cpad"></div></div>
+                            <div class="n3ds-dpad"></div>
+                          </div>
+                          <div class="n3ds-bezel-bot">
+                            <div class="n3ds-screen-bot">
+                              <img src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=3ds_bot" alt="3DS Bottom" />
+                            </div>
+                          </div>
+                          <div class="n3ds-ctrl-col n3ds-ctrl-right">
+                            <button type="button" tabindex="-1" class="n3ds-cstick"></button>
+                            <div class="n3ds-abxy">
+                              <button type="button" tabindex="-1" class="btn-x">X</button>
+                              <button type="button" tabindex="-1" class="btn-y">Y</button>
+                              <button type="button" tabindex="-1" class="btn-a">A</button>
+                              <button type="button" tabindex="-1" class="btn-b">B</button>
+                            </div>
+                            <div class="n3ds-side-ss">
+                              <button type="button" tabindex="-1" class="n3ds-side-dot-row"><span class="n3ds-side-dot"></span><span>START</span></button>
+                              <button type="button" tabindex="-1" class="n3ds-side-dot-row"><span class="n3ds-side-dot"></span><span>SELECT</span></button>
+                            </div>
+                          </div>
+                        </div>
+                        <div class="n3ds-deck-foot">
+                          <button type="button" tabindex="-1" class="n3ds-pill-key n3ds-foot-ss">SELECT</button>
+                          <button type="button" tabindex="-1" class="n3ds-pill-key">HOME</button>
+                          <button type="button" tabindex="-1" class="n3ds-pill-key n3ds-foot-ss">START</button>
+                        </div>
+                      </div>
                     </div>`
                   : `<div class="showcase-empty">尚未构建 3DS 主题<br/>进入「3DS 双屏工位」选帧并构建即可生成</div>`
               }
@@ -1185,7 +1252,7 @@
 
           <div class="showcase-card">
             <div class="showcase-head">
-              <span>PS Vita 动态壁纸成品预览${hasPsv ? `（${psvPages} 页 VTV 循环）` : ""}</span>
+              <span>PS Vita 动态壁纸成品预览${hasPsv ? `（${totalPsvP} 页 VTV 循环）` : ""}</span>
               <button class="aqua-btn aqua-btn-small ${hasPsv ? "aqua-btn-primary" : ""}" id="btn-sc-psv">进入 PSV 工位</button>
             </div>
             <div class="showcase-body">
@@ -1193,11 +1260,11 @@
                 hasPsv
                   ? `<div class="mini-psv-frame" id="frame-sc-psv" title="点击进入 PSV 动态壁纸工位">
                       <div class="mini-psv-screen">
-                        <img id="img-sc-psv-anim" src="/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_anim1" alt="PSV Animated Loop" />
+                        <img id="img-sc-psv-anim" src="${psvMainSrc(0)}" alt="PSV Animated Loop" />
                         <span class="film-time-badge" id="lbl-sc-psv-page">Page 1 · VTV 动态循环</span>
                       </div>
                     </div>
-                    <div class="mini-psv-strip" id="strip-sc-psv">${thumbsHtml}</div>`
+                    <div class="mini-psv-strip" id="strip-sc-psv" style="grid-template-columns: repeat(${Math.min(10, totalPsvP)}, 1fr);">${thumbsHtml}</div>`
                   : `<div class="showcase-empty">此主题为 <strong>3DS 专属竖屏壁纸</strong>，当前无 PSV 动态版。<br/>如需制作 PSV 版，填入视频源后进入「PSV 动态壁纸」即可生成。</div>`
               }
             </div>
@@ -1216,10 +1283,10 @@
       if ($("strip-sc-psv")) {
         $("strip-sc-psv").querySelectorAll(".mini-psv-thumb").forEach((el) => {
           el.onclick = () => {
-            const pn = el.dataset.psvP;
+            const pn = Number(el.dataset.psvP || 1);
             $("strip-sc-psv").querySelectorAll(".mini-psv-thumb").forEach((x) => x.classList.remove("active"));
             el.classList.add("active");
-            $("img-sc-psv-anim").src = `/api/projects/${encodeURIComponent(p.id)}/preview?kind=psv_anim${pn}`;
+            $("img-sc-psv-anim").src = psvMainSrc(pn - 1);
             $("lbl-sc-psv-page").textContent = `Page ${pn} · VTV 动态循环`;
           };
         });
@@ -1328,9 +1395,12 @@
 
   function update3dsBudgetBar() {
     const maxSec = Number($("sld-3ds-bgm-max").value || 170);
-    const estBytes = maxSec * 18400 + 24000; // 16kHz stereo DSP-ADPCM ~18.4 KB/s
+    const startSec = Number($("sld-3ds-bgm-start")?.value || 0);
+    const realDur = Number(state.current?.source?.duration_sec || 0);
+    const effSec = realDur > 1 ? Math.min(maxSec, Math.max(5, realDur - startSec)) : maxSec;
+    const estBytes = effSec * 18400 + 24000; // 16kHz stereo DSP-ADPCM ~18.4 KB/s
     const pct = Math.min(100, Math.round((estBytes / 3371008) * 100));
-    $("lbl-3ds-budget").textContent = `~${(estBytes / 1024 / 1024).toFixed(2)} MiB (${pct}%)`;
+    $("lbl-3ds-budget").textContent = `${effSec.toFixed(0)}s · ~${(estBytes / 1024 / 1024).toFixed(2)} MiB (${pct}%)`;
     const bar = $("bar-3ds-budget");
     bar.style.width = `${pct}%`;
     bar.className = "aqua-progress-fill" + (pct > 97 ? " danger" : pct > 90 ? " warn" : "");
@@ -2128,8 +2198,8 @@
       const curRes = $("sel-psv-res")?.value || p.theme_psv?.resolution || "480x272";
       const curDur = Math.max(0.8, Math.min(8.0, Math.round((endVal - startVal) * 10) / 10));
       const clipUrl = `/api/projects/${encodeURIComponent(p.id)}/clip_preview?start=${startVal.toFixed(1)}&dur=${curDur.toFixed(1)}&fps=${curFps}&res=${encodeURIComponent(curRes)}`;
-      const imgSrc = (hasVideo && wantAnim && (pg.clip_dirty || !hasBuiltPsv))
-        ? clipUrl
+      const imgSrc = (hasVideo && (pg.clip_dirty || !hasBuiltPsv))
+        ? (wantAnim ? clipUrl : buildPsvFrameUrl(p.id, startVal))
         : hasBuiltPsv
         ? `/api/projects/${encodeURIComponent(p.id)}/preview?kind=${wantAnim ? "psv_anim" : "psv_p"}${idx + 1}`
         : hasVideo
@@ -4123,6 +4193,7 @@
     if ($("sld-3ds-bgm-start")) {
       $("sld-3ds-bgm-start").oninput = () => {
         $("lbl-3ds-bgm-start").textContent = `${Number($("sld-3ds-bgm-start").value).toFixed(1)}s`;
+        update3dsBudgetBar();
       };
       $("sld-3ds-bgm-start").onchange = () => persistCurrent();
       attachScrubbyControl($("lbl-3ds-bgm-start"), $("sld-3ds-bgm-start"), { pxPerStep: 5 });
@@ -4138,17 +4209,38 @@
     $("sld-3ds-bgm-gain").onchange = () => persistCurrent();
 
     // PSV controls
+    const getCurDur = () => {
+      const r = Number(state.current?.source?.duration_sec || 0);
+      return r > 1 ? Math.max(5, Math.round(r * 10) / 10) : 240;
+    };
     $("sel-psv-res").onchange = () => {
       updatePsvFluidityBar();
+      (state.current?.theme_psv?.pages || []).forEach((pg) => { pg.clip_dirty = true; });
       persistCurrent();
-      if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
+      if (state.current) renderPsvPages(state.current, getCurDur());
     };
     $("sel-psv-fps").onchange = () => {
       updatePsvFluidityBar();
+      (state.current?.theme_psv?.pages || []).forEach((pg) => { pg.clip_dirty = true; });
       persistCurrent();
-      if (state.current) renderPsvPages(state.current, Math.max(30, state.current.source?.duration_sec || 240));
+      if (state.current) renderPsvPages(state.current, getCurDur());
     };
-    $("inp-psv-frames").onchange = () => persistCurrent();
+    $("inp-psv-frames").onchange = () => {
+      if (state.current) {
+        const f = Math.max(6, Math.min(48, numOr($("inp-psv-frames").value, 21)));
+        const fps = Math.max(2, numOr($("sel-psv-fps").value, 6));
+        const newDur = Math.max(0.8, Math.min(8.0, Math.round((f / fps) * 10) / 10));
+        const maxT = getCurDur();
+        (state.current.theme_psv?.pages || []).forEach((pg) => {
+          const s = numOr(pg.start_sec, 15);
+          pg.duration_sec = Math.min(newDur, Math.max(0.8, Math.round((maxT - s) * 10) / 10));
+          pg.end_sec = Math.round((s + pg.duration_sec) * 10) / 10;
+          pg.clip_dirty = true;
+        });
+        persistCurrent();
+        renderPsvPages(state.current, maxT);
+      }
+    };
     $("chk-psv-enabled").onchange = () => persistCurrent();
     $("chk-psv-reuse-bgm").onchange = () => persistCurrent();
     $("sld-psv-gain").onchange = () => persistCurrent();
@@ -4267,6 +4359,9 @@
           tint_mode: "harmonize",
           tint_color: acc,
           tint_dark: dk,
+          grad_color1: acc,
+          grad_color2: pal.close_light || pal.accent_light || "#ff47c2",
+          grad_color3: pal.accent_light || "#ffffff",
           ring_style: prev.ring_style || "none",
           bar_color: dk,
           indicator_color: acc,
