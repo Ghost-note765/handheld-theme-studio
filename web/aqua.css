@@ -459,6 +459,8 @@ html, body {
   z-index: 2;
 }
 .aqua-tab {
+  min-width: 112px;
+  text-align: center;
   height: 24px;
   padding: 0 14px;
   font-family: var(--aqua-font);

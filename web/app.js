@@ -1363,7 +1363,7 @@
       ["mid", "中底"],
       ["accent", "高亮"],
       ["accent_light", "浅亮"],
-      ["close_main", "关闭键"],
+      ["close_main", "关钮"],
     ];
     const box = $("palette-swatches");
     box.innerHTML = "";
@@ -1833,9 +1833,9 @@
   };
 
   const PSV_SPECIAL_SLOTS = [
-    { file: "notices.png", label: "平时消息气泡", sub: "无未读 (120×110)", cls: "is-notice" },
-    { file: "notice.png", label: "新消息气泡", sub: "有未读 (120×110)", cls: "is-notice" },
-    { file: "basePage.png", label: "未选中页点", sub: "右侧页码 (22×22)", cls: "is-dot" },
+    { file: "notices.png", label: "平时气泡", sub: "无未读 (120×110)", cls: "is-notice" },
+    { file: "notice.png", label: "新讯气泡", sub: "有未读 (120×110)", cls: "is-notice" },
+    { file: "basePage.png", label: "未选页点", sub: "右侧页码 (22×22)", cls: "is-dot" },
     { file: "curPage.png", label: "当前页点", sub: "高亮页码 (22×22)", cls: "is-dot" },
   ];
 
@@ -4406,7 +4406,7 @@
         const g = $("psv-app-bubbles-grid");
         if (!g) return;
         g.classList.toggle("collapsed");
-        $("btn-psv-bub-toggle-grid").textContent = g.classList.contains("collapsed") ? "展开 21 个" : "收起列表";
+        $("btn-psv-bub-toggle-grid").textContent = g.classList.contains("collapsed") ? "展开列表" : "收起列表";
       };
     }
     [
