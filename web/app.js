@@ -4040,10 +4040,10 @@
         const prev = getPsvBubblesCfg();
         state.current.theme_psv.bubbles = {
           ...prev,
-          tint_mode: "duotone",
+          tint_mode: "harmonize",
           tint_color: acc,
           tint_dark: dk,
-          ring_style: prev.ring_style === "none" ? "neon" : prev.ring_style,
+          ring_style: prev.ring_style || "none",
           bar_color: dk,
           indicator_color: acc,
           notice_font_color: txt,

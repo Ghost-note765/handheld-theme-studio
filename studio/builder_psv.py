@@ -53,6 +53,10 @@ PSV_REQUIRED_ICONS = [
 ]
 
 PSV_ICON_SPECS: Dict[str, Tuple[int, int, str]] = {fn: (sz[0], sz[1], g) for fn, sz, g in PSV_REQUIRED_ICONS}
+# Deterministic per-slot hue offsets (in degrees) so every icon stays distinct within a harmonized tone family
+PSV_SLOT_HUE_OFFSETS: Dict[str, float] = {
+    fn: ((idx * 37) % 11 - 5) * 8.0 for idx, (fn, _, _) in enumerate(PSV_REQUIRED_ICONS)
+}
 
 
 def _hex_to_rgb_psv(h: str, fallback: Tuple[int, int, int] = (51, 255, 204)) -> Tuple[int, int, int]:
@@ -108,7 +112,9 @@ def _hsv_to_rgb_np(h: np.ndarray, s: np.ndarray, v: np.ndarray) -> np.ndarray:
     return np.stack([r, g, b], axis=-1)
 
 
-def _apply_bubble_color_grade(im: Image.Image, bcfg: Dict[str, Any], keep_alpha: bool = False) -> Image.Image:
+def _apply_bubble_color_grade(
+    im: Image.Image, bcfg: Dict[str, Any], keep_alpha: bool = False, filename: str = ""
+) -> Image.Image:
     hue = float(bcfg.get("hue_shift", 0) or 0)
     sat = max(0.0, min(200.0, float(bcfg.get("saturation", 100) if bcfg.get("saturation") is not None else 100))) / 100.0
     bri = max(40.0, min(160.0, float(bcfg.get("brightness", 100) if bcfg.get("brightness") is not None else 100))) / 100.0
@@ -121,7 +127,27 @@ def _apply_bubble_color_grade(im: Image.Image, bcfg: Dict[str, Any], keep_alpha:
     rgb = arr[..., :3] / 255.0
     alpha = arr[..., 3:4]
 
-    if mode == "duotone":
+    if mode == "harmonize":
+        # Cohesive multi-color tone: keeps each icon & inner detail in distinct analogous hues around tint_color,
+        # while subtly tinting dark interiors to tint_dark so all 21 bubbles feel bespoke yet varied!
+        c_dark = np.array(_hex_to_rgb_psv(bcfg.get("tint_dark", "#101224"), (16, 18, 36)), dtype=np.float32) / 255.0
+        c_acc = np.array(_hex_to_rgb_psv(bcfg.get("tint_color", "#33ffcc"), (51, 255, 204)), dtype=np.float32) / 255.0
+        th, ts, _ = _rgb_to_hsv_np(c_acc.reshape(1, 1, 3))
+        target_h = (float(th[0, 0]) + hue / 360.0) % 1.0
+        slot_deg = PSV_SLOT_HUE_OFFSETS.get(filename, 0.0)
+        h0, s0, v0 = _rgb_to_hsv_np(rgb)
+        # Signed angular offset of each source pixel relative to CyberGirl's cyan anchor (~0.48)
+        rel = ((h0 - 0.48 + 0.5) % 1.0) - 0.5  # [-0.5, +0.5]
+        # Compress full rainbow into a lush +/- 48 deg analogous palette + per-bubble slot offset (+/- 32 deg)
+        h_new = (target_h + rel * 0.27 + (slot_deg / 360.0)) % 1.0
+        s_new = np.clip(s0 * (0.72 + 0.35 * float(ts[0, 0])) * sat, 0.0, 1.0)
+        v_new = np.clip(v0 * bri, 0.0, 1.0)
+        fg_rgb = _hsv_to_rgb_np(h_new, s_new, v_new)
+        # Lift dark interior toward theme's tint_dark while leaving bright neon strokes crisp
+        lum = np.clip(v0, 0.0, 1.0)[..., None]
+        dark_w = np.clip((0.28 - lum) / 0.28, 0.0, 1.0)
+        out_rgb = fg_rgb * (1.0 - dark_w * 0.85) + c_dark * (dark_w * 0.85)
+    elif mode == "duotone":
         c_dark = np.array(_hex_to_rgb_psv(bcfg.get("tint_dark", "#101224"), (16, 18, 36)), dtype=np.float32) / 255.0
         c_acc = np.array(_hex_to_rgb_psv(bcfg.get("tint_color", "#33ffcc"), (51, 255, 204)), dtype=np.float32) / 255.0
         lum = np.clip((0.299 * rgb[..., 0] + 0.587 * rgb[..., 1] + 0.114 * rgb[..., 2]) * bri, 0.0, 1.0)
@@ -310,7 +336,7 @@ def render_psv_bubble_asset(filename: str, bubbles_cfg: Optional[Dict[str, Any]]
             else:
                 im = ImageOps.fit(cim.convert("RGB"), (w, h), method=Image.Resampling.LANCZOS)
         # Apply global grade + ring so custom uploads can also harmonize if desired
-        im = _apply_bubble_color_grade(im, bcfg, keep_alpha=is_page_dot)
+        im = _apply_bubble_color_grade(im, bcfg, keep_alpha=is_page_dot, filename=filename)
         return _apply_bubble_ring(im, filename, bcfg)
 
     if is_notice and (bcfg.get("notice_shape") or "base") != "base":
@@ -326,7 +352,7 @@ def render_psv_bubble_asset(filename: str, bubbles_cfg: Optional[Dict[str, Any]]
             im = bim.convert("RGBA") if is_page_dot else bim.convert("RGB")
         if im.size != (w, h):
             im = ImageOps.fit(im, (w, h), method=Image.Resampling.LANCZOS)
-        im = _apply_bubble_color_grade(im, bcfg, keep_alpha=is_page_dot)
+        im = _apply_bubble_color_grade(im, bcfg, keep_alpha=is_page_dot, filename=filename)
         return _apply_bubble_ring(im, filename, bcfg)
 
     # Clean-room fallback if base asset directory is absent
