@@ -803,7 +803,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     video_path=(body.get("video_path") or "").strip(),
                     audio_path=(body.get("audio_path") or "").strip(),
                     short_title=(body.get("short_title") or "").strip(),
-                    provider=(body.get("provider") or "Handheld Studio").strip(),
+                    provider=(body.get("provider") or "Shadow Cube").strip(),
                     folder=(body.get("folder") or "").strip(),
                 )
                 # Ensure unique id
@@ -858,7 +858,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                         youtube_url=url,
                         video_path=vpath,
                         short_title=base_title[:20],
-                        provider=(body.get("provider") or "Handheld Studio").strip(),
+                        provider=(body.get("provider") or "Shadow Cube").strip(),
                         folder=folder,
                     )
                     proj["source"]["cookies_browser"] = cookies_browser
@@ -1435,7 +1435,7 @@ def run_server(port: int = DEFAULT_PORT, host: str = "127.0.0.1") -> None:
             pass
 
     server = ThreadingHTTPServer((host, port), StudioHandler)
-    print(f"Handheld Theme Studio v{__version__} listening on http://{host}:{port}", flush=True)
+    print(f"Shadow Cube (影格 / シャドウキューブ) v{__version__} listening on http://{host}:{port}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

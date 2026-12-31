@@ -1,6 +1,6 @@
 # Third-Party Open-Source Notices & Attributions
 
-Handheld Theme Studio orchestrates and integrates with the following open-source
+影格 / Shadow Cube (シャドウキューブ) orchestrates and integrates with the following open-source
 projects and community formats. All external CLI encoders/tools are invoked as
 isolated external subprocesses and remain subject to their respective licenses.
 

@@ -1,15 +1,15 @@
-# Handheld Theme Studio
+# 影格 · Shadow Cube · シャドウキューブ
 
-Mac OS X Aqua (2000) 风格的本地掌机主题工作站，一站完成 **Nintendo 3DS（Anemone3DS）** 与 **PS Vita（`vtatheme.suprx` 动态壁纸）** 的选帧、构图、实机预览、防变砖安检与局域网 FTP 批量推送。支持 **macOS（Apple Silicon）** 与 **Windows 10/11**，内置简体中文 / 繁體中文 / English / 日本語。
+Mac OS X Aqua (2000) 风格的本地掌机主题与动态壁纸工作站，一站完成 **Nintendo 3DS（Anemone3DS）** 与 **PS Vita（`vtatheme.suprx` 动态壁纸）** 的选帧、构图、实机预览、防变砖安检与局域网 FTP 批量推送。支持 **macOS（Apple Silicon）** 与 **Windows 10/11**，内置简体中文（影格）/ 繁體中文（影格）/ English（Shadow Cube）/ 日本語（シャドウキューブ）。
 
-> A 100% local Mac OS X Aqua (2000) workstation for creating, validating, and deploying **Nintendo 3DS (Anemone3DS)** themes and **PS Vita (`vtatheme.suprx`)** multi-page dynamic video themes.
+> **Shadow Cube** (**影格** / **シャドウキューブ**) — A 100% local Mac OS X Aqua (2000) workstation for creating, validating, and deploying **Nintendo 3DS (Anemone3DS)** themes and **PS Vita (`vtatheme.suprx`)** multi-page dynamic video themes.
 
 ## 下载与快速开始 / Download & Quick Start
 
 普通用户推荐直接前往 [**Releases**](https://github.com/Ghost-note765/handheld-theme-studio/releases) 下载对应系统的便携压缩包：
 
-- **macOS (Apple Silicon)**：下载 `Handheld-Theme-Studio-v1.2.0-macos-arm64.zip`，解压后双击 `Handheld Theme Studio.app`（内置工具链与 Python 依赖，免装 `ffmpeg`）。首次若遇系统拦截，右键 → 打开，或终端执行 `xattr -cr "Handheld Theme Studio.app"`。
-- **Windows 10 / 11**：下载 `Handheld-Theme-Studio-v1.2.0-win64-portable.zip`，首次右键运行 `scripts\setup_windows.ps1` 安装依赖，日常双击 `Launch Handheld Theme Studio.vbs` 无黑框启动。
+- **macOS (Apple Silicon)**：下载 `Shadow-Cube-v1.2.1-macos-arm64.zip`，解压后双击 `Shadow Cube.app`（中文系统显示为 **影格**，日文显示 **シャドウキューブ**，内置工具链与 Python 依赖，免装 `ffmpeg`）。首次若遇系统拦截，右键 → 打开，或终端执行 `xattr -cr "Shadow Cube.app"`。
+- **Windows 10 / 11**：下载 `Shadow-Cube-v1.2.1-win64-portable.zip`，首次右键运行 `scripts\setup_windows.ps1` 安装依赖，日常双击 `Launch Shadow Cube.vbs` 无黑框启动。
 
 ### 从源码运行 / Run from Source
 

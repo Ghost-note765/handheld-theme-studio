@@ -2,5 +2,5 @@
 Set fso = CreateObject("Scripting.FileSystemObject")
 Set sh = CreateObject("WScript.Shell")
 dir = fso.GetParentFolderName(WScript.ScriptFullName)
-bat = """" & dir & "\Launch Handheld Theme Studio.bat"""
+bat = """" & dir & "\Launch Shadow Cube.bat"""
 sh.Run "cmd.exe /c " & bat, 0, False

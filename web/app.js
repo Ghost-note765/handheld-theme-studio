@@ -1,5 +1,8 @@
-/* Handheld Theme Studio — Frontend Controller (Aqua 2000 Workbench) */
+/* 影格 / Shadow Cube / シャドウキューブ — Frontend Controller (Aqua 2000 Workbench) */
 (() => {
+  function appDisplayName() {
+    return (window.HTS_I18N && window.HTS_I18N.appName) ? window.HTS_I18N.appName() : "影格";
+  }
   const state = {
     status: null,
     projects: [],
@@ -1134,14 +1137,14 @@
           v.dataset.src = "";
         }
       });
-      const titleStr = `Handheld Theme Studio — ${state.current.title || state.current.id}`;
+      const titleStr = `${appDisplayName()} — ${state.current.title || state.current.id}`;
       if ($("window-title")) $("window-title").textContent = titleStr;
       document.title = titleStr;
       renderDrawer();
       renderCurrentProject();
       setStatus(`已切换主题：${state.current.title || state.current.id}`);
     } catch (e) {
-      setStatus(`切换失败（本地服务未响应，请双击 Handheld Theme Studio.app）：${e.message}`);
+      setStatus(`切换失败（本地服务未响应，请重新打开 ${appDisplayName()}）：${e.message}`);
     }
   }
 
@@ -2552,7 +2555,7 @@
     if (!p) return;
     p.title = $("inp-title").value.trim() || p.id;
     p.short_title = $("inp-short-title").value.trim() || p.title.slice(0, 20);
-    p.provider = $("inp-provider").value.trim() || "Handheld Studio";
+    p.provider = $("inp-provider").value.trim() || "Shadow Cube";
     if ($("inp-folder")) p.folder = $("inp-folder").value.trim();
     p.source.youtube_url = $("inp-yt-url").value.trim();
     p.source.source_url = p.source.youtube_url;
@@ -2949,8 +2952,8 @@
       </div>`;
     openSheet({
       icon: ICON_APP,
-      title: `Handheld Theme Studio v${state.status?.version || "1.0.0"} — 关于与第三方开源声明`,
-      desc: "本软件为 100% 本地运行的 3DS + PS Vita 主题与动态壁纸工作站。所有外部编解码器与下载工具均以独立子进程调用，以下为完整第三方项目致谢与许可说明：",
+      title: `${appDisplayName()} v${state.status?.version || "1.2.1"} — 关于与第三方开源声明`,
+      desc: `${appDisplayName()} 为 100% 本地运行的 3DS & PS Vita 主题与动态壁纸工作站。所有外部编解码器与下载工具均以独立子进程调用，以下为第三方项目致谢：`,
       html,
       buttons: [{ label: "好", primary: true, onClick: closeSheet }],
     });
@@ -3326,7 +3329,7 @@
 
       // 5. General Workbench Context Menu
       const h = getProjectHistory(state.currentId);
-      openCtxMenu(e.clientX, e.clientY, "Handheld Theme Studio", [
+      openCtxMenu(e.clientX, e.clientY, appDisplayName(), [
         { label: "撤销上一步", hint: "⌘Z", disabled: !(h && h.past.length), onClick: () => undoProject() },
         { label: "重做", hint: "⇧⌘Z", disabled: !(h && h.future.length), onClick: () => redoProject() },
         { label: "保存项目配置", hint: "⌘S", disabled: !state.current, onClick: () => window.__htsShortcut("save") },

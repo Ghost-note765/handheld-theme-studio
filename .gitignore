@@ -6,6 +6,7 @@ bin/
 
 # Generated macOS .app bundle & release zips (run: build_app_bundle.py / build_release_packages.py)
 Handheld Theme Studio.app/
+Shadow Cube.app/
 dist/
 
 # User-supplied optional custom Vita base icon packs

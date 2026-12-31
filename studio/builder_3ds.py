@@ -478,7 +478,7 @@ def _write_theme_rc(
     # ASCII-safe SMDH metadata for Anemone compatibility
     st = (short_title or "Custom Theme").encode("ascii", errors="ignore").decode("ascii").strip() or "Custom Theme"
     lt = (long_title or st).encode("ascii", errors="ignore").decode("ascii").strip() or st
-    pub = (publisher or "Handheld Studio").encode("ascii", errors="ignore").decode("ascii").strip() or "Handheld Studio"
+    pub = (publisher or "Shadow Cube").encode("ascii", errors="ignore").decode("ascii").strip() or "Shadow Cube"
 
     lines = [
         "[info]",
@@ -904,7 +904,7 @@ def build_3ds_theme(
         rc_path,
         short_title=proj.get("short_title") or proj["id"],
         long_title=proj.get("title") or proj["id"],
-        publisher=proj.get("provider") or "Handheld Studio",
+        publisher=proj.get("provider") or "Shadow Cube",
         top_frame=top_frame_type,
         bottom_frame=bot_frame_type,
         pal=pal,

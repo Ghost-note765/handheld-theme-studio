@@ -130,7 +130,7 @@ def import_existing_library(source_dir: Path | str | None = None, overwrite: boo
             project_id=pid,
             title=zp.stem.replace("_", " "),
             short_title=zp.stem.replace("_", " ")[:20],
-            provider="Handheld Studio",
+            provider="Shadow Cube",
         )
         proj["imported"] = True
         proj["theme_3ds"]["zip_name"] = zp.name
@@ -154,7 +154,7 @@ def import_existing_library(source_dir: Path | str | None = None, overwrite: boo
             project_id=pid,
             title=cand.name.replace("_", " "),
             short_title=cand.name.replace("_", " ")[:20],
-            provider="Handheld Studio",
+            provider="Shadow Cube",
         )
         proj["imported"] = True
         proj["theme_3ds"]["enabled"] = False

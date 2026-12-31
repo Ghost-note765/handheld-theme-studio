@@ -20,14 +20,14 @@ from build_app_bundle import render_aqua_icon
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 
-MAC_GUIDE = """Handheld Theme Studio — macOS (Apple Silicon) 独立便携版使用说明
+MAC_GUIDE = """影格 / Shadow Cube / シャドウキューブ — macOS (Apple Silicon) 独立便携版使用说明
 ==============================================================
 
 1. 首次打开（防 macOS 拦截提示）
    本工具为本地开源自签名应用，未交 Apple 开发者年费。首次打开若提示「无法验证开发者 / 已损坏」：
-   - 方法 A：按住 Control 键点击「Handheld Theme Studio.app」→ 点「打开」→ 确认打开。
+   - 方法 A：按住 Control 键点击「Shadow Cube.app」（中文系统显示为「影格」）→ 点「打开」→ 确认打开。
    - 方法 B：打开「终端」执行一次去除隔离属性即可：
      xattr -cr "把App拖到这里"
 
@@ -49,7 +49,7 @@ MAC_GUIDE = """Handheld Theme Studio — macOS (Apple Silicon) 独立便携版�
    kame-tools (beelzy, GPL-3.0)、OpenRevolution (GPL-3.0)、yt-dlp (Unlicense)。
 """
 
-WIN_GUIDE = """Handheld Theme Studio — Windows 10/11 便携版使用说明
+WIN_GUIDE = """影格 / Shadow Cube / シャドウキューブ — Windows 10/11 便携版使用说明
 ==================================================
 
 1. 首次安装环境（仅需一次）
@@ -58,8 +58,8 @@ WIN_GUIDE = """Handheld Theme Studio — Windows 10/11 便携版使用说明
    - 3DS 编码器（kame-tools.exe、brstm_converter.exe）按脚本最后提示放入 bin\\ 目录即可。
 
 2. 日常启动
-   - 双击「Launch Handheld Theme Studio.vbs」（静默无黑框，自动拉起本地工作站并打开浏览器）。
-   - 或双击「Launch Handheld Theme Studio.bat」。
+   - 双击「Launch Shadow Cube.vbs」（静默无黑框，自动拉起本地工作站并打开浏览器）。
+   - 或双击「Launch Shadow Cube.bat」。
 
 3. 完全本地运行
    - 仅监听 127.0.0.1:18420，零云端上传；项目与掌机配置存在本目录 workspace\\ 下。
@@ -117,7 +117,7 @@ final class PortableStudioDelegate: NSObject, NSApplicationDelegate, WKNavigatio
         appMenu.addItem(withTitle: "Reload Window", action: #selector(reloadPage), keyEquivalent: "r")
         appMenu.addItem(withTitle: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: "b")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "Quit Handheld Theme Studio", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Shadow Cube", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
 
         let editMenuItem = NSMenuItem()
@@ -143,7 +143,7 @@ final class PortableStudioDelegate: NSObject, NSApplicationDelegate, WKNavigatio
             backing: .buffered,
             defer: false
         )
-        window.title = "Handheld Theme Studio"
+        window.title = "影格 · Shadow Cube"
         window.minSize = NSSize(width: 1080, height: 680)
         window.center()
 
@@ -160,7 +160,7 @@ final class PortableStudioDelegate: NSObject, NSApplicationDelegate, WKNavigatio
         webView.loadHTMLString("""
         <html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
         font-family:'Lucida Grande',-apple-system,sans-serif;background:linear-gradient(180deg,#c46b94,#873b60);color:#fff;">
-        <div style="text-align:center;"><h3>Handheld Theme Studio</h3><p style="opacity:0.92;">正在启动本地工作站服务 (127.0.0.1)…</p></div>
+        <div style="text-align:center;"><h3>影格 · Shadow Cube</h3><p style="opacity:0.92;">正在启动本地工作站服务 (127.0.0.1)…</p></div>
         </body></html>
         """, baseURL: nil)
     }
@@ -297,13 +297,13 @@ def copy_pydeps(pydeps_dir: Path) -> None:
 
 def build_macos_portable_zip() -> Path:
     DIST.mkdir(parents=True, exist_ok=True)
-    out_zip = DIST / f"Handheld-Theme-Studio-v{VERSION}-macos-arm64.zip"
+    out_zip = DIST / f"Shadow-Cube-v{VERSION}-macos-arm64.zip"
     if out_zip.exists():
         out_zip.unlink()
 
     with tempfile.TemporaryDirectory(prefix="hts_rel_mac_") as td:
-        stage = Path(td) / f"Handheld-Theme-Studio-v{VERSION}-macos-arm64"
-        app_dir = stage / "Handheld Theme Studio.app"
+        stage = Path(td) / f"Shadow-Cube-v{VERSION}-macos-arm64"
+        app_dir = stage / "Shadow Cube.app"
         macos_dir = app_dir / "Contents" / "MacOS"
         res_dir = app_dir / "Contents" / "Resources"
         res_app = res_dir / "app"
@@ -365,15 +365,17 @@ def build_macos_portable_zip() -> Path:
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Handheld Theme Studio</string>
+  <string>Shadow Cube</string>
   <key>CFBundleDisplayName</key>
-  <string>Handheld Theme Studio</string>
+  <string>Shadow Cube</string>
   <key>CFBundleIdentifier</key>
   <string>io.github.ghost-note765.handheld-theme-studio</string>
   <key>CFBundleVersion</key>
   <string>{VERSION}</string>
   <key>CFBundleShortVersionString</key>
   <string>{VERSION}</string>
+  <key>LSHasLocalizedDisplayName</key>
+  <true/>
   <key>CFBundleExecutable</key>
   <string>HandheldThemeStudio</string>
   <key>CFBundleIconFile</key>
@@ -393,6 +395,20 @@ def build_macos_portable_zip() -> Path:
 </plist>
 """
         (app_dir / "Contents" / "Info.plist").write_text(info_plist, encoding="utf-8")
+
+        # Localized macOS Finder / Dock display names
+        for loc, loc_name in [
+            ("zh-Hans", "影格"),
+            ("zh-Hant", "影格"),
+            ("en", "Shadow Cube"),
+            ("ja", "シャドウキューブ"),
+        ]:
+            lproj = res_dir / f"{loc}.lproj"
+            lproj.mkdir(parents=True, exist_ok=True)
+            (lproj / "InfoPlist.strings").write_text(
+                f'CFBundleDisplayName = "{loc_name}";\nCFBundleName = "{loc_name}";\n',
+                encoding="utf-8",
+            )
 
         # 6. Ad-hoc sign the self-contained bundle
         subprocess.check_call(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(app_dir)])
@@ -430,18 +446,18 @@ def build_macos_portable_zip() -> Path:
 
 def build_windows_portable_zip() -> Path:
     DIST.mkdir(parents=True, exist_ok=True)
-    out_zip = DIST / f"Handheld-Theme-Studio-v{VERSION}-win64-portable.zip"
+    out_zip = DIST / f"Shadow-Cube-v{VERSION}-win64-portable.zip"
     if out_zip.exists():
         out_zip.unlink()
 
-    prefix = f"Handheld-Theme-Studio-v{VERSION}-win64"
+    prefix = f"Shadow-Cube-v{VERSION}-win64"
     files_to_pack = [
         "LICENSE",
         "THIRD_PARTY_NOTICES.md",
         "README.md",
         "requirements.txt",
-        "Launch Handheld Theme Studio.bat",
-        "Launch Handheld Theme Studio.vbs",
+        "Launch Shadow Cube.bat",
+        "Launch Shadow Cube.vbs",
         "scripts/setup_windows.ps1",
         "assets/AT9CODEC_LICENSE.txt",
     ]

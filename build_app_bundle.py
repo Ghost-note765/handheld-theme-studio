@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parent
-APP_DIR = ROOT / "Handheld Theme Studio.app"
+APP_DIR = ROOT / "Shadow Cube.app"
 
 
 def _make_diag_grad(size: int, stops: list[tuple[float, tuple[int, int, int]]]) -> Image.Image:
@@ -156,7 +156,7 @@ final class StudioAppDelegate: NSObject, NSApplicationDelegate, WKNavigationDele
         appMenu.addItem(withTitle: "Reload Window", action: #selector(reloadPage), keyEquivalent: "r")
         appMenu.addItem(withTitle: "Open in Browser", action: #selector(openInBrowser), keyEquivalent: "b")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "Quit Handheld Theme Studio", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "Quit Shadow Cube", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appMenuItem.submenu = appMenu
 
         let editMenuItem = NSMenuItem()
@@ -182,7 +182,7 @@ final class StudioAppDelegate: NSObject, NSApplicationDelegate, WKNavigationDele
             backing: .buffered,
             defer: false
         )
-        window.title = "Handheld Theme Studio"
+        window.title = "影格 · Shadow Cube"
         window.minSize = NSSize(width: 1080, height: 680)
         window.center()
 
@@ -199,7 +199,7 @@ final class StudioAppDelegate: NSObject, NSApplicationDelegate, WKNavigationDele
         webView.loadHTMLString("""
         <html><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;
         font-family:'Lucida Grande',-apple-system,sans-serif;background:linear-gradient(180deg,#3c77b8,#244f88);color:#fff;">
-        <div style="text-align:center;"><h3>Handheld Theme Studio</h3><p style="opacity:0.9;">正在启动本地工作站服务 (127.0.0.1)…</p></div>
+        <div style="text-align:center;"><h3>影格 · Shadow Cube</h3><p style="opacity:0.9;">正在启动本地工作站服务 (127.0.0.1)…</p></div>
         </body></html>
         """, baseURL: nil)
     }}
@@ -363,15 +363,17 @@ def build_app_bundle() -> Path:
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
-  <string>Handheld Theme Studio</string>
+  <string>Shadow Cube</string>
   <key>CFBundleDisplayName</key>
-  <string>Handheld Theme Studio</string>
+  <string>Shadow Cube</string>
   <key>CFBundleIdentifier</key>
   <string>io.github.ghost-note765.handheld-theme-studio</string>
   <key>CFBundleVersion</key>
-  <string>1.0.3</string>
+  <string>1.2.1</string>
   <key>CFBundleShortVersionString</key>
-  <string>1.0.3</string>
+  <string>1.2.1</string>
+  <key>LSHasLocalizedDisplayName</key>
+  <true/>
   <key>CFBundleExecutable</key>
   <string>HandheldThemeStudio</string>
   <key>CFBundleIconFile</key>
@@ -391,6 +393,20 @@ def build_app_bundle() -> Path:
 </plist>
 """
     (APP_DIR / "Contents" / "Info.plist").write_text(info_plist, encoding="utf-8")
+
+    # Localized macOS Finder / Dock app names: zh -> 影格, en -> Shadow Cube, ja -> シャドウキューブ
+    for loc, loc_name in [
+        ("zh-Hans", "影格"),
+        ("zh-Hant", "影格"),
+        ("en", "Shadow Cube"),
+        ("ja", "シャドウキューブ"),
+    ]:
+        lproj = res_dir / f"{loc}.lproj"
+        lproj.mkdir(parents=True, exist_ok=True)
+        (lproj / "InfoPlist.strings").write_text(
+            f'CFBundleDisplayName = "{loc_name}";\nCFBundleName = "{loc_name}";\n',
+            encoding="utf-8",
+        )
 
     # 3. Ad-hoc sign so macOS LaunchServices & Finder treat it identically to SaveVault.app
     subprocess.check_call(["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(APP_DIR)])

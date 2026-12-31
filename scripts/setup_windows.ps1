@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-  Windows 10/11 Bootstrapper for Handheld Theme Studio.
+  Windows 10/11 Bootstrapper for 影格 / Shadow Cube.
   Installs Python packages (pillow, numpy), FFmpeg, Node.js, yt-dlp.exe,
   at9.exe (Slyfalco/at9codec), and checks/builds kame-tools.exe & brstm_converter.exe.
 #>
@@ -9,7 +9,7 @@ $Root = Split-Path -Parent $PSScriptRoot
 $BinDir = Join-Path $Root "bin"
 New-Item -ItemType Directory -Force -Path $BinDir | Out-Null
 
-Write-Host "=== Handheld Theme Studio — Windows Setup ===" -ForegroundColor Cyan
+Write-Host "=== 影格 / Shadow Cube — Windows Setup ===" -ForegroundColor Cyan
 
 # 1. Python deps
 $py = Get-Command py -ErrorAction SilentlyContinue
@@ -83,4 +83,4 @@ if (-not (Test-Path $kameDst)) {
   Write-Host "[MANUAL] Place kame-tools.exe in $BinDir (from https://gitlab.com/beelzy/kame-tools or Kame Editor Windows bundle)." -ForegroundColor Magenta
 }
 
-Write-Host "`n=== Setup complete! Double-click 'Launch Handheld Theme Studio.vbs' to start. ===" -ForegroundColor Green
+Write-Host "`n=== Setup complete! Double-click 'Launch Shadow Cube.vbs' to start. ===" -ForegroundColor Green

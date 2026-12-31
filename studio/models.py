@@ -106,7 +106,7 @@ def new_project_dict(
     video_path: str = "",
     audio_path: str = "",
     short_title: str = "",
-    provider: str = "Handheld Studio",
+    provider: str = "Shadow Cube",
     folder: str = "",
 ) -> Dict[str, Any]:
     now = time.strftime("%Y-%m-%dT%H:%M:%S")

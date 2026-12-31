@@ -620,7 +620,7 @@ def _build_theme_xml(
 
     bgm_tag = "    <m_bgmFilePath>bgm.at9</m_bgmFilePath>\n" if include_bgm else ""
     safe_title = xml_escape(title or theme_id)
-    safe_prov = xml_escape(provider or "Handheld Studio")
+    safe_prov = xml_escape(provider or "Shadow Cube")
     safe_tid = xml_escape(theme_id)
 
     bcfg = {**DEFAULT_PSV_BUBBLES, **((anim_cfg or {}).get("bubbles") or {})}
@@ -838,7 +838,7 @@ def build_psv_theme(
     xml_str = _build_theme_xml(
         theme_id=tid,
         title=f"{proj.get('title', tid)} ({len(pages)}P Video)",
-        provider=proj.get("provider") or "Handheld Studio",
+        provider=proj.get("provider") or "Shadow Cube",
         vtv_files=vtv_files,
         include_bgm=include_bgm,
         accent_hex=accent_argb,

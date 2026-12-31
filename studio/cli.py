@@ -17,7 +17,7 @@ from .validator import validate_3ds_bcstm, validate_3ds_zip, validate_psv_theme
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="handheld-theme-studio", description="3DS & PS Vita Theme Production Studio")
+    parser = argparse.ArgumentParser(prog="shadow-cube", description="影格 / Shadow Cube — 3DS & PS Vita Theme Studio")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_srv = sub.add_parser("serve", help="Start local Aqua Web Studio server")

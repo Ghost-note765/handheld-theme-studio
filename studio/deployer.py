@@ -319,7 +319,7 @@ def _check_sqlite_integrity(db_path: Path) -> Tuple[bool, str]:
         conn.close()
 
 
-def register_psv_appdb_local(db_path: Path, theme_id: str, title: str, provider: str = "Handheld Studio") -> Dict[str, Any]:
+def register_psv_appdb_local(db_path: Path, theme_id: str, title: str, provider: str = "Shadow Cube") -> Dict[str, Any]:
     """Upserts a customtheme row in PS Vita app.db (tbl_theme) using exact UTF-16-LE BLOB encoding."""
     full_id = f"ux0:customtheme/{theme_id}"
     title_blob = title.encode("utf-16-le")
@@ -384,7 +384,7 @@ def transactional_register_psv_appdb(
     ftp: ftplib.FTP,
     theme_id: str,
     title: str,
-    provider: str = "Handheld Studio",
+    provider: str = "Shadow Cube",
     log_cb: Optional[Callable[[str], None]] = None,
 ) -> Dict[str, Any]:
     ensure_dirs()
@@ -688,7 +688,7 @@ def deploy_batch_fleet(
                     _log(f"  [{cname}] ↑ {tid}: {t_up} updated, {t_sk} unchanged skipped")
                 else:
                     _log(f"  [{cname}] = {tid}: all {t_sk} files unchanged (skipped)")
-                db_entries.append((tid, p.get("title") or tid, p.get("provider") or "Handheld Studio"))
+                db_entries.append((tid, p.get("title") or tid, p.get("provider") or "Shadow Cube"))
 
             db_res = None
             if register_db and db_entries:
@@ -790,7 +790,7 @@ def deploy_psv_project(
                 ftp,
                 theme_id=tid,
                 title=f"{proj.get('title', tid)}",
-                provider=proj.get("provider") or "Handheld Studio",
+                provider=proj.get("provider") or "Shadow Cube",
                 log_cb=_log,
             )
     finally:

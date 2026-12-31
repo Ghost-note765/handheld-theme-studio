@@ -1,6 +1,7 @@
-/* Handheld Theme Studio — Complete Zero-Dependency UI i18n (zh / en / ja) */
+/* 影格 / Shadow Cube / シャドウキューブ — Complete Zero-Dependency UI i18n (zh / zh-Hant / en / ja) */
 (() => {
   const EN = {
+    "影格": "Shadow Cube",
     "新建主题": "New",
     "新建主题…": "New Theme…",
     "导入旧库": "Import",
@@ -536,6 +537,7 @@
   };
 
   const JA = {
+    "影格": "シャドウキューブ",
     "新建主题": "新規作成",
     "新建主题…": "新規テーマ…",
     "导入旧库": "読込",
@@ -1071,6 +1073,7 @@
   };
 
   const HANT_EXACT = {
+    "影格": "影格",
     "新建主题": "新增主題",
     "导入旧库": "匯入舊庫",
     "构建安检": "構建安檢",
@@ -1248,6 +1251,12 @@
     }
   }
 
+  function getAppName(lang = curLang) {
+    if (lang === "en") return "Shadow Cube";
+    if (lang === "ja") return "シャドウキューブ";
+    return "影格";
+  }
+
   function applyUiLanguage(lang) {
     const norm = (lang === "zh-TW" || lang === "zh-HK") ? "zh-Hant" : lang;
     const valid = ["zh", "zh-Hant", "en", "ja"].includes(norm) ? norm : "zh";
@@ -1256,6 +1265,11 @@
     try { localStorage.setItem("hts_ui_lang", valid); } catch (_) {}
     const sel = document.getElementById("sel-ui-lang");
     if (sel && sel.value !== valid) sel.value = valid;
+
+    const appName = getAppName(valid);
+    if (document.title) {
+      document.title = document.title.replace(/^(影格|Shadow Cube|シャドウキューブ|Handheld Theme Studio)/, appName);
+    }
 
     applying = true;
     try {
@@ -1290,5 +1304,6 @@
   window.HTS_I18N = {
     apply: applyUiLanguage,
     get: () => curLang,
+    appName: getAppName,
   };
 })();
