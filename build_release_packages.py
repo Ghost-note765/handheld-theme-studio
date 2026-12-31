@@ -9,14 +9,14 @@
 """
 from __future__ import annotations
 
+import argparse
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
-
-from build_app_bundle import render_aqua_icon
 
 ROOT = Path(__file__).resolve().parent
 DIST = ROOT / "dist"
@@ -66,6 +66,35 @@ WIN_GUIDE = """影格 / Shadow Cube / シャドウキューブ — Windows 10/11
 
 4. 开源致谢与许可
    详见 THIRD_PARTY_NOTICES.md 与 LICENSE。
+"""
+
+
+WIN_STANDALONE_GUIDE = """影格 / Shadow Cube / シャドウキューブ — Windows 10/11 (x64) 独立便携版使用说明
+===================================================================
+
+本压缩包为「零环境配置、解压即用」的 Windows x64 完整独立版：
+已内置 Python 3.12 Embeddable（含 Pillow、NumPy）以及全套外部编码工具：
+- bin\\ffmpeg.exe / ffprobe.exe（音视频解码与抽帧）
+- bin\\yt-dlp.exe（Bilibili / YouTube 素材拉取）
+- bin\\at9.exe + at9codec.dll（PS Vita bgm.at9 音频编码）
+- bin\\kame-tools.exe（3DS body_LZ.bin / info.smdh 打包与回环安检）
+- bin\\brstm_converter.exe（3DS 严格立体声 bgm.bcstm 编码与回环解码安检）
+
+1. 启动方式（无需安装 Python，无需配置环境变量）
+   - 解压到任意目录后，直接双击「Launch Shadow Cube.vbs」。
+   - 将以无黑框静默方式启动本地工作站（127.0.0.1:18420），并自动打开系统默认浏览器。
+   - 若双击「Launch Shadow Cube.bat」，同样会优先调用包内自带的嵌入式 Python 与 bin\\ 工具。
+
+2. 完全本地运行与数据存放
+   - 本软件 100% 本地运行（仅监听 127.0.0.1），不上传任何个人文件。
+   - 你创建的项目、掌机 IP 配置与备份均保存在本目录的 workspace\\ 文件夹下。
+   - 拖拽本地 MP4 / MP3 / 图片即可完全离线制作 3DS & PS Vita 动态主题。
+   - 注：B 站视频（BV / b23.tv / 分享文案）直接可用；如需拉取 YouTube，可按需安装 Node.js。
+
+3. 开源致谢与许可
+   详见包内 LICENSE、THIRD_PARTY_NOTICES.md、assets\\AT9CODEC_LICENSE.txt 与 bin\\LICENSE.*.txt。
+   特别鸣谢：at9codec (Slyfalco, MIT)、Vita-Theme-Architect (Slyfalco)、
+   kame-tools (beelzy, GPL-3.0)、OpenRevolution (GPL-3.0)、FFmpeg、yt-dlp (Unlicense)。
 """
 
 
@@ -296,6 +325,8 @@ def copy_pydeps(pydeps_dir: Path) -> None:
 
 
 def build_macos_portable_zip() -> Path:
+    from build_app_bundle import render_aqua_icon
+
     DIST.mkdir(parents=True, exist_ok=True)
     out_zip = DIST / f"Shadow-Cube-v{VERSION}-macos-arm64.zip"
     if out_zip.exists():
@@ -458,6 +489,7 @@ def build_windows_portable_zip() -> Path:
         "requirements.txt",
         "Launch Shadow Cube.bat",
         "Launch Shadow Cube.vbs",
+        "scripts/launch_windows.py",
         "scripts/setup_windows.ps1",
         "assets/AT9CODEC_LICENSE.txt",
     ]
@@ -476,6 +508,136 @@ def build_windows_portable_zip() -> Path:
     return out_zip
 
 
+def _is_excluded_standalone_path(rel_parts: tuple[str, ...], name: str) -> bool:
+    low_parts = {p.lower() for p in rel_parts}
+    low_name = name.lower()
+    if low_parts & {"__pycache__", ".git", "workspace", "dist", ".venv", "venv", "tests", "testing"}:
+        return True
+    if low_name.endswith((".pyc", ".pyo", ".log", ".pdb")) or low_name in (".ds_store", "thumbs.db", "consoles.json", "prefs.json"):
+        return True
+    return False
+
+
+def build_windows_standalone_zip(
+    python_dir: Path | None = None,
+    bin_dir: Path | None = None,
+    include_tests: bool = False,
+) -> Path:
+    """Builds a fully self-contained, zero-config Windows x64 standalone ZIP."""
+    DIST.mkdir(parents=True, exist_ok=True)
+    py_src = (python_dir or (ROOT / "python")).resolve()
+    bin_src = (bin_dir or (ROOT / "bin")).resolve()
+
+    required_bins = [
+        "ffmpeg.exe",
+        "ffprobe.exe",
+        "yt-dlp.exe",
+        "at9.exe",
+        "at9codec.dll",
+        "kame-tools.exe",
+        "brstm_converter.exe",
+    ]
+    missing_bins = [b for b in required_bins if not (bin_src / b).is_file()]
+    if missing_bins:
+        raise FileNotFoundError(f"Missing required Windows binaries in {bin_src}: {missing_bins}")
+    if not (py_src / "python.exe").is_file() or not (py_src / "pythonw.exe").is_file():
+        raise FileNotFoundError(f"Embedded Python not found in {py_src}")
+
+    out_zip = DIST / f"Shadow-Cube-v{VERSION}-win64-standalone.zip"
+    if out_zip.exists():
+        out_zip.unlink()
+
+    prefix = f"Shadow-Cube-v{VERSION}-win64-standalone"
+    files_to_pack = [
+        "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
+        "README.md",
+        "requirements.txt",
+        "Launch Shadow Cube.bat",
+        "Launch Shadow Cube.vbs",
+        "scripts/launch_windows.py",
+        "scripts/setup_windows.ps1",
+        "assets/AT9CODEC_LICENSE.txt",
+    ]
+
+    with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
+        zf.writestr(f"{prefix}/使用说明-Windows.txt", WIN_STANDALONE_GUIDE.encode("utf-8"))
+
+        for rel in files_to_pack:
+            p = ROOT / rel
+            if p.is_file():
+                zf.write(p, f"{prefix}/{rel}")
+
+        code_folders = ["studio", "web"] + (["tests"] if include_tests else [])
+        for folder in code_folders:
+            base = ROOT / folder
+            if not base.is_dir():
+                continue
+            for fp in sorted(base.rglob("*")):
+                if not fp.is_file():
+                    continue
+                rel_p = fp.relative_to(ROOT)
+                if folder != "tests" and _is_excluded_standalone_path(rel_p.parts, fp.name):
+                    continue
+                if folder == "tests" and ("__pycache__" in rel_p.parts or fp.name.endswith((".pyc", ".pyo"))):
+                    continue
+                zf.write(fp, f"{prefix}/{rel_p.as_posix()}")
+
+        # Bundle verified Windows x64 bin/ tools and third-party licenses
+        for fp in sorted(bin_src.rglob("*")):
+            if not fp.is_file():
+                continue
+            rel_p = fp.relative_to(bin_src)
+            if _is_excluded_standalone_path(rel_p.parts, fp.name):
+                continue
+            zf.write(fp, f"{prefix}/bin/{rel_p.as_posix()}")
+
+        # Bundle embedded Python 3.12 + pillow + numpy (stripping caches & test suites)
+        for fp in sorted(py_src.rglob("*")):
+            if not fp.is_file():
+                continue
+            rel_p = fp.relative_to(py_src)
+            if _is_excluded_standalone_path(rel_p.parts, fp.name):
+                continue
+            # Strip unused numpy C headers/static libs to save space
+            if any(part.lower() in ("include", "f2py", "doc") for part in rel_p.parts):
+                continue
+            if fp.suffix.lower() in (".a", ".lib", ".h", ".hpp"):
+                continue
+            zf.write(fp, f"{prefix}/python/{rel_p.as_posix()}")
+
+    print(f"Built Windows standalone ZIP: {out_zip} ({out_zip.stat().st_size / 1024 / 1024:.2f} MB)")
+    return out_zip
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Build Shadow Cube release packages")
+    parser.add_argument("--macos", action="store_true", help="Build macOS arm64 portable ZIP")
+    parser.add_argument("--win-portable", action="store_true", help="Build light Windows portable ZIP")
+    parser.add_argument("--win-standalone", action="store_true", help="Build zero-config Windows x64 standalone ZIP")
+    parser.add_argument("--python-dir", type=Path, default=None, help="Path to staged embedded Python directory")
+    parser.add_argument("--bin-dir", type=Path, default=None, help="Path to staged Windows bin directory")
+    parser.add_argument("--include-tests", action="store_true", help="Include tests/ in standalone ZIP")
+    args = parser.parse_args(argv)
+
+    if not (args.macos or args.win_portable or args.win_standalone):
+        if sys.platform == "darwin":
+            build_macos_portable_zip()
+        build_windows_portable_zip()
+        return 0
+
+    if args.macos:
+        build_macos_portable_zip()
+    if args.win_portable:
+        build_windows_portable_zip()
+    if args.win_standalone:
+        build_windows_standalone_zip(
+            python_dir=args.python_dir,
+            bin_dir=args.bin_dir,
+            include_tests=args.include_tests,
+        )
+    return 0
+
+
 if __name__ == "__main__":
-    build_macos_portable_zip()
-    build_windows_portable_zip()
+    raise SystemExit(main())

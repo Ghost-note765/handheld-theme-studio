@@ -2,45 +2,63 @@
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
+set "APP_DIR=%~dp0"
+if "%APP_DIR:~-1%"=="\" set "APP_DIR=%APP_DIR:~0,-1%"
+
 set "PORT=%HTS_PORT%"
 if "%PORT%"=="" set "PORT=18420"
 set "URL=http://127.0.0.1:%PORT%"
 
-:: Find Python 3
+:: Prioritize bundled bin\ and python\ over host environment
+if exist "%APP_DIR%\bin" set "PATH=%APP_DIR%\bin;%PATH%"
+if exist "%APP_DIR%\python" set "PATH=%APP_DIR%\python;%PATH%"
+set "PYTHONUTF8=1"
+set "PYTHONIOENCODING=utf-8"
+
+:: 1. Prefer bundled embedded Python (standalone zero-config package)
+if exist "%APP_DIR%\python\pythonw.exe" (
+  if exist "%APP_DIR%\scripts\launch_windows.py" (
+    start "" "%APP_DIR%\python\pythonw.exe" "%APP_DIR%\scripts\launch_windows.py"
+    exit /b 0
+  )
+)
+
+if exist "%APP_DIR%\python\python.exe" (
+  if exist "%APP_DIR%\scripts\launch_windows.py" (
+    "%APP_DIR%\python\python.exe" "%APP_DIR%\scripts\launch_windows.py"
+    exit /b %errorlevel%
+  )
+)
+
+:: 2. Fallback to system Python 3 (source checkout / light portable bundle)
+set "PY_CMD="
 where py >nul 2>nul
 if %errorlevel%==0 (
-  set "PY=py -3"
+  set "PY_CMD=py -3"
 ) else (
   where python >nul 2>nul
   if %errorlevel%==0 (
-    set "PY=python"
+    set "PY_CMD=python"
   ) else (
-    echo [ERROR] Python 3 not found. Run scripts\setup_windows.ps1 first.
+    echo [ERROR] Python 3 not found. Use the Windows standalone package or run scripts\setup_windows.ps1 first.
     pause
     exit /b 1
   )
 )
 
-:: Check Pillow & NumPy
-%PY% -c "import PIL, numpy" >nul 2>nul
+%PY_CMD% -c "import PIL, numpy" >nul 2>nul
 if not %errorlevel%==0 (
-  echo Installing Python dependencies (pillow, numpy)...
-  %PY% -m pip install -r requirements.txt
+  echo Installing Python dependencies ^(pillow, numpy^)...
+  %PY_CMD% -m pip install -r requirements.txt
+)
+
+if exist "%APP_DIR%\scripts\launch_windows.py" (
+  %PY_CMD% "%APP_DIR%\scripts\launch_windows.py"
+  exit /b %errorlevel%
 )
 
 if not exist "workspace" mkdir "workspace"
-
-:: Start localhost server if not already listening
-powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing -Uri '%URL%/api/status' -TimeoutSec 1 | Out-Null; exit 0 } catch { exit 1 }"
-if not %errorlevel%==0 (
-  start "" /B %PY% -m studio serve --port %PORT% > "workspace\server.log" 2>&1
-  for /L %%i in (1,1,25) do (
-    powershell -NoProfile -Command "try { Invoke-WebRequest -UseBasicParsing -Uri '%URL%/api/status' -TimeoutSec 1 | Out-Null; exit 0 } catch { exit 1 }"
-    if !errorlevel!==0 goto :opened
-    timeout /t 1 /nobreak >nul
-  )
-)
-
-:opened
+start "" /B %PY_CMD% -m studio serve --port %PORT% > "workspace\server.log" 2>&1
+timeout /t 2 /nobreak >nul
 start "" "%URL%"
 endlocal
