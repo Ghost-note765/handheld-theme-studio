@@ -798,6 +798,7 @@
       items.forEach((p) => {
         const row = document.createElement("div");
         row.className = "drawer-item" + (p.id === state.currentId ? " active" : "");
+        row.dataset.pid = p.id;
         row.draggable = true;
         row.title = "点击打开 · 拖拽到上方任意文件夹名上即可归类";
         row.addEventListener("dragstart", (e) => {
@@ -1456,6 +1457,7 @@
     pages.forEach((pg, i) => {
       const card = document.createElement("div");
       card.className = "portrait-page-card" + (i === activeIdx ? " active" : "");
+      card.dataset.portraitIdx = String(i);
       const topU = build3dsPortraitPairUrl(p.id, "top", i);
       const botU = build3dsPortraitPairUrl(p.id, "bot", i);
       const subTag = pg.image_override ? "长图" : `${numOr(pg.time_sec, 15).toFixed(1)}s`;
@@ -2038,6 +2040,7 @@
       PSV_SPECIAL_SLOTS.forEach((slot) => {
         const card = document.createElement("div");
         card.className = `psv-bub-card ${slot.cls || ""}`;
+        card.dataset.bubFile = slot.file;
         card.innerHTML = `
           <img data-bub-img="${slot.file}" src="${buildPsvBubbleUrl(p.id, slot.file, b)}" alt="${slot.label}" />
           <div class="psv-bub-card-info">
@@ -2056,6 +2059,7 @@
       PSV_APP_SLOTS.forEach((slot) => {
         const tile = document.createElement("div");
         tile.className = "psv-app-bub-tile";
+        tile.dataset.bubFile = slot.file;
         tile.title = `${slot.label} (${slot.file}) — 点击上传图片或视频截帧`;
         tile.innerHTML = `
           <img loading="lazy" data-bub-img="${slot.file}" src="${buildPsvBubbleUrl(p.id, slot.file, b)}" alt="${slot.label}" />
@@ -2118,6 +2122,7 @@
 
       const card = document.createElement("div");
       card.className = "psv-page-card";
+      card.dataset.psvPageIdx = String(idx);
       const wantAnim = $("chk-psv-animate")?.checked !== false;
       const curFps = Number($("sel-psv-fps")?.value || fpsVal || 6);
       const curRes = $("sel-psv-res")?.value || p.theme_psv?.resolution || "480x272";
@@ -2904,10 +2909,191 @@
       renderFleet();
     };
 
-    // Global keyboard UX: Esc closes open Aqua Sheet; Cmd/Ctrl+Z Undo, Cmd+Shift+Z / Ctrl+Y Redo, Cmd/Ctrl+S Save
+    // Global keyboard UX: Esc closes open Aqua Sheet or Context Menu; Cmd/Ctrl+Z Undo, Cmd+Shift+Z / Ctrl+Y Redo, Cmd/Ctrl+S Save
+    function closeCtxMenu() {
+      const m = $("aqua-ctx-menu");
+      if (m) m.classList.remove("open");
+    }
+
+    function openCtxMenu(x, y, title, items) {
+      const m = $("aqua-ctx-menu");
+      if (!m) return;
+      m.innerHTML = "";
+      if (title) {
+        const hdr = document.createElement("div");
+        hdr.className = "aqua-ctx-title";
+        hdr.textContent = title;
+        m.appendChild(hdr);
+      }
+      items.forEach((it) => {
+        if (it === "---") {
+          const sep = document.createElement("div");
+          sep.className = "aqua-ctx-sep";
+          m.appendChild(sep);
+          return;
+        }
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "aqua-ctx-item" + (it.danger ? " danger" : "");
+        btn.disabled = !!it.disabled;
+        btn.innerHTML = `<span>${escapeHtml(it.label)}</span>${it.hint ? `<span class="aqua-ctx-hint">${escapeHtml(it.hint)}</span>` : ""}`;
+        btn.onclick = () => {
+          closeCtxMenu();
+          if (it.onClick) it.onClick();
+        };
+        m.appendChild(btn);
+      });
+      m.classList.add("open");
+      const mw = m.offsetWidth || 190;
+      const mh = m.offsetHeight || 160;
+      const left = Math.max(8, Math.min(window.innerWidth - mw - 8, x));
+      const top = Math.max(8, Math.min(window.innerHeight - mh - 8, y));
+      m.style.left = `${left}px`;
+      m.style.top = `${top}px`;
+    }
+
+    document.addEventListener("click", closeCtxMenu);
+    document.addEventListener("scroll", closeCtxMenu, true);
+    window.addEventListener("resize", closeCtxMenu);
+
+    // Replace WKWebView's bare "Reload" right-click with rich Aqua Context Menus for cards, bubbles, projects & workspace!
+    document.addEventListener("contextmenu", (e) => {
+      const tag = (e.target?.tagName || "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA") {
+        const tp = (e.target.type || "text").toLowerCase();
+        if (["text", "url", "search", "number", "email", "password"].includes(tp)) return; // keep native copy/paste inside text fields
+      }
+      e.preventDefault();
+
+      // 1. PSV Page Card
+      const psvCard = e.target.closest(".psv-page-card");
+      if (psvCard && state.current) {
+        const idx = Number(psvCard.dataset.psvPageIdx || 0);
+        const pages = state.current.theme_psv?.pages || [];
+        const pg = pages[idx];
+        const hasVideo = !!state.current.source?.video_path;
+        const dur = Math.max(30, state.current.source?.duration_sec || 240);
+        if (pg) {
+          openCtxMenu(e.clientX, e.clientY, `PSV Page ${idx + 1} (${numOr(pg.start_sec, 0).toFixed(1)}s)`, [
+            { label: "试播 / 重播此段动图", disabled: !hasVideo, onClick: () => psvCard.querySelector("[data-preview-clip]")?.click() },
+            { label: "复制此页到后面", onClick: async () => {
+              const copy = { ...pg, page: idx + 2, clip_dirty: true };
+              pages.splice(idx + 1, 0, copy);
+              pages.forEach((x, i) => { x.page = i + 1; x.clip_dirty = true; });
+              await persistCurrent();
+              renderPsvPages(state.current, dur);
+              updatePsvFluidityBar();
+              setStatus(`已复制 Page ${idx + 1}`);
+            }},
+            "---",
+            { label: "左移一页", hint: "←", disabled: idx === 0, onClick: () => psvCard.querySelector('[data-mv="-1"]')?.click() },
+            { label: "右移一页", hint: "→", disabled: idx >= pages.length - 1, onClick: () => psvCard.querySelector('[data-mv="1"]')?.click() },
+            "---",
+            { label: "用此页入点作新消息气泡 (notice.png)", disabled: !hasVideo, onClick: async () => {
+              const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/upload_psv_bubble`, {
+                method: "POST",
+                body: JSON.stringify({ name: "notice.png", from_video_sec: numOr(pg.start_sec, 15) }),
+              });
+              state.current = res.project;
+              state.psvBubbleRev = (state.psvBubbleRev || 0) + 1;
+              recordProjectHistory(state.current);
+              renderPsvBubblesUI(state.current);
+              setStatus(`已截 Page ${idx + 1} 入点设为新消息气泡`);
+            }},
+            "---",
+            { label: "删除此页", danger: true, disabled: pages.length <= 1, onClick: () => psvCard.querySelector('[data-del="1"]')?.click() },
+          ]);
+          return;
+        }
+      }
+
+      // 2. PSV System Bubble / Notification Bubble Card
+      const bubEl = e.target.closest("[data-bub-file], [data-bub-slot]");
+      if (bubEl && state.current) {
+        const fname = bubEl.dataset.bubFile || bubEl.dataset.bubSlot;
+        const slot = [...PSV_SPECIAL_SLOTS, ...PSV_APP_SLOTS].find((x) => x.file === fname) || { file: fname, label: fname, sub: "" };
+        const hasCustom = !!((state.current.theme_psv?.bubbles?.custom_icons || {})[fname]);
+        const hasVideo = !!state.current.source?.video_path;
+        openCtxMenu(e.clientX, e.clientY, `${slot.label} (${fname})`, [
+          { label: "上传本地图片替换…", onClick: () => {
+            state.pendingPsvBubbleFile = fname;
+            if ($("inp-psv-bubble-file")) $("inp-psv-bubble-file").click();
+          }},
+          { label: "从视频截帧作气泡…", disabled: !hasVideo, onClick: () => openPsvBubbleSlotSheet(slot) },
+          "---",
+          { label: "恢复此气泡原图", disabled: !hasCustom, danger: true, onClick: async () => {
+            const res = await api(`/api/projects/${encodeURIComponent(state.current.id)}/clear_psv_bubble`, {
+              method: "POST",
+              body: JSON.stringify({ name: fname }),
+            });
+            state.current = res.project;
+            state.psvBubbleRev = (state.psvBubbleRev || 0) + 1;
+            recordProjectHistory(state.current);
+            renderPsvBubblesUI(state.current);
+            setStatus(`已恢复 ${slot.label} 为原图`);
+          }},
+        ]);
+        return;
+      }
+
+      // 3. 3DS Portrait Hinge Multi-Page Card
+      const pCard = e.target.closest(".portrait-page-card");
+      if (pCard && state.current) {
+        const pi = Number(pCard.dataset.portraitIdx || 0);
+        const pages = ensurePortraitPages(state.current);
+        openCtxMenu(e.clientX, e.clientY, `跨转轴 第 ${pi + 1} 页`, [
+          { label: "切换到此页编辑", onClick: () => selectPortraitPage(pi) },
+          { label: "为此页导入完整长图…", onClick: () => {
+            selectPortraitPage(pi);
+            if ($("inp-3ds-portrait-file")) $("inp-3ds-portrait-file").click();
+          }},
+          { label: "智能识别避开转轴", onClick: () => {
+            selectPortraitPage(pi);
+            $("btn-3ds-auto-frame")?.click();
+          }},
+          "---",
+          { label: "删除此页", danger: true, disabled: pages.length <= 1, onClick: () => pCard.querySelector("[data-pdel]")?.click() },
+        ]);
+        return;
+      }
+
+      // 4. Drawer Theme Item
+      const drItem = e.target.closest(".drawer-item");
+      if (drItem && drItem.dataset.pid) {
+        const pid = drItem.dataset.pid;
+        const proj = state.projects.find((x) => x.id === pid);
+        const title = proj?.title || pid;
+        openCtxMenu(e.clientX, e.clientY, title, [
+          { label: "打开编辑", onClick: () => selectProject(pid) },
+          { label: "构建 3DS + PSV", onClick: async () => { await selectProject(pid); runBuild("both"); } },
+          { label: "强制安检", onClick: async () => { await selectProject(pid); runValidate(); } },
+          { label: "推送此主题至掌机…", onClick: () => promptDeployBatch([pid], `「${title}」`) },
+          "---",
+          { label: "归入新建/已有文件夹…", onClick: async () => { await selectProject(pid); openNewFolderSheet(); } },
+          { label: "移出文件夹（未分类）", disabled: !(proj?.folder), onClick: () => moveProjectToFolder(pid, "") },
+          "---",
+          { label: "删除此项目…", danger: true, onClick: async () => { await selectProject(pid); $("btn-drawer-del")?.click(); } },
+        ]);
+        return;
+      }
+
+      // 5. General Workbench Context Menu
+      const h = getProjectHistory(state.currentId);
+      openCtxMenu(e.clientX, e.clientY, "Handheld Theme Studio", [
+        { label: "撤销上一步", hint: "⌘Z", disabled: !(h && h.past.length), onClick: () => undoProject() },
+        { label: "重做", hint: "⇧⌘Z", disabled: !(h && h.future.length), onClick: () => redoProject() },
+        { label: "保存项目配置", hint: "⌘S", disabled: !state.current, onClick: () => window.__htsShortcut("save") },
+        "---",
+        { label: "刷新主题库", onClick: () => refreshProjects() },
+      ]);
+    });
+
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && $("sheet-backdrop").classList.contains("open")) {
-        closeSheet();
+      if (e.key === "Escape") {
+        closeCtxMenu();
+        if ($("sheet-backdrop").classList.contains("open")) {
+          closeSheet();
+        }
         return;
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey) {
