@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Handheld Theme Studio — 3DS &amp; PS Vita Aqua Workbench</title>
   <link rel="icon" type="image/png" href="/favicon.png" />
-  <link rel="stylesheet" href="/aqua.css?v=1.0.34" />
+  <link rel="stylesheet" href="/aqua.css?v=1.0.36" />
 </head>
 <body>
   <!-- Classic Mac OS X Aqua Menu Bar -->
@@ -46,7 +46,10 @@
             <button class="aqua-btn aqua-btn-small" id="btn-drawer-new">新建</button>
           </div>
         </div>
-        <input type="text" class="aqua-input" id="drawer-search" placeholder="筛选主题名 / 文件夹 / ID…" />
+        <div class="drawer-search-wrap">
+          <input type="text" class="aqua-input" id="drawer-search" placeholder="筛选主题名 / 文件夹 / ID…" />
+          <button type="button" class="drawer-search-clear" id="btn-drawer-search-clear" title="清空筛选 (Esc)" aria-label="清空筛选">×</button>
+        </div>
         <div class="drawer-folder-bar">
           <select class="aqua-select flex-1" id="drawer-folder-filter" style="height:21px; font-size:11px;">
             <option value="__all__">全部文件夹</option>
@@ -151,7 +154,7 @@
           <div class="tab-pane active" id="tab-ingest">
             <div class="aqua-group">
               <div class="aqua-group-title">
-                <span>1. 项目信息与片源导入（YouTube / B站 BV·b23.tv 或本地 MP4 / M4A）</span>
+                <span>1. 主题信息与片源</span>
                 <span id="ingest-meta-badges"></span>
               </div>
               <div class="aqua-grid-equal">
@@ -170,34 +173,34 @@
                   </div>
                   <div class="form-row">
                     <label>所属分组：</label>
-                    <input class="aqua-input flex-1" id="inp-folder" list="folder-datalist" placeholder="输入或选择分类文件夹（留空归入未分类）" />
+                    <input class="aqua-input flex-1" id="inp-folder" list="folder-datalist" placeholder="选择或输入文件夹（留空未分类）" />
                     <datalist id="folder-datalist"></datalist>
                   </div>
                 </div>
                 <div>
                   <div class="form-row">
                     <label>视频链接：</label>
-                    <input class="aqua-input flex-1" id="inp-yt-url" placeholder="YouTube / B站链接、b23.tv、BV号或分享文案" />
+                    <input class="aqua-input flex-1" id="inp-yt-url" placeholder="YouTube / B站链接、BV号或分享文案" />
                   </div>
                   <div class="form-row">
                     <label>网页鉴权：</label>
                     <select class="aqua-select flex-1" id="sel-cookies-browser">
-                      <option value="">不带 Cookie（默认，B站免登可达 720P/1080P）</option>
-                      <option value="chrome">Chrome（B站高码率 / 需登录视频）</option>
-                      <option value="safari">Safari（B站高码率 / 需登录视频）</option>
-                      <option value="edge">Edge（B站高码率 / 需登录视频）</option>
-                      <option value="firefox">Firefox（B站高码率 / 需登录视频）</option>
+                      <option value="">不带 Cookie（默认）</option>
+                      <option value="chrome">Chrome（高画质 / 需登录）</option>
+                      <option value="safari">Safari（高画质 / 需登录）</option>
+                      <option value="edge">Edge（高画质 / 需登录）</option>
+                      <option value="firefox">Firefox（高画质 / 需登录）</option>
                     </select>
                   </div>
                   <div class="form-row">
                     <label>本地视频：</label>
-                    <input class="aqua-input flex-1" id="inp-video-path" placeholder="C:\Videos\mv.mp4 或 /path/to/video.mp4" />
+                    <input class="aqua-input flex-1" id="inp-video-path" placeholder="本地视频文件路径" />
                   </div>
                   <div class="form-row">
                     <label>本地音频：</label>
-                    <input class="aqua-input flex-1" id="inp-audio-path" placeholder="留空则直接取视频音轨" />
+                    <input class="aqua-input flex-1" id="inp-audio-path" placeholder="留空则提取视频音轨" />
                     <input type="file" id="inp-audio-file" accept="audio/*" style="display:none;" />
-                    <button type="button" class="aqua-btn aqua-btn-small" id="btn-upload-audio" title="选择本地 MP3 / M4A / WAV 作为 BGM">选择音频</button>
+                    <button type="button" class="aqua-btn aqua-btn-small" id="btn-upload-audio" title="选择本地音频作背景音乐">选择音频</button>
                   </div>
                   <div class="form-row" id="row-bgm-player" style="display:none; margin-bottom:2px;">
                     <label>音频试听：</label>
@@ -206,8 +209,8 @@
                 </div>
               </div>
               <div style="display:flex; justify-content:space-between; align-items:center; margin-top:8px; gap:10px; flex-wrap:wrap;">
-                <span style="font-size:11.5px; color:#4a4a4a;">
-                  支持 YouTube、Bilibili（<code>BV</code> / <code>b23.tv</code> / 分P <code>?p=N</code> / 直接贴分享文案）免 ffmpeg 分离拉流 + 原生 AVFoundation 抽 24 帧自动避闪帧。
+                <span style="font-size:11.5px; color:#4a4a4a;" title="支持 YouTube、Bilibili（BV / b23.tv / 分P / 分享文案），自动抽 24 帧">
+                  支持 YouTube / B站链接或本地音视频，自动抽取候选帧。
                 </span>
                 <div style="display:flex; gap:10px;">
                   <button class="aqua-btn" id="btn-save-meta">保存信息</button>
@@ -218,7 +221,7 @@
 
             <div class="aqua-group">
               <div class="aqua-group-title">
-                <span>2. 成品双平台总览 / 时间轴胶片抽帧</span>
+                <span>2. 成品总览与选帧</span>
                 <span style="font-size:11px; font-weight:400; color:#555;" id="filmstrip-summary">尚未抽帧</span>
               </div>
               <div id="showcase-area"></div>
@@ -232,7 +235,7 @@
               <!-- Left: Realistic 3DS Hardware Preview -->
               <div class="aqua-group sticky-preview-card">
                 <div class="aqua-group-title">
-                  <span>3DS 实机双屏物理转轴预览</span>
+                  <span>3DS 实机预览</span>
                   <div style="display:flex; gap:6px;">
                     <button class="aqua-btn aqua-btn-small" id="btn-3ds-view-live">实时选帧</button>
                     <button class="aqua-btn aqua-btn-small" id="btn-3ds-view-built">成品预览</button>
@@ -240,14 +243,18 @@
                 </div>
                 <div class="filter-bar">
                   <span style="font-weight:700; color:#1f3b5d;">实机壳色：</span>
-                  <select class="aqua-select" style="width:196px; height:21px; font-size:11px;" id="sel-3ds-shell"></select>
-                  <select class="aqua-select" style="width:168px; height:21px; font-size:11px;" id="sel-3ds-panel-filter">
-                    <option value="tn">3DS TN 屏（像素格+略灰）</option>
-                    <option value="ips">New 3DS IPS 屏（像素格）</option>
-                    <option value="raw">原始无屏幕滤镜</option>
+                  <div class="shell-picker-wrap">
+                    <select class="aqua-select" style="width:184px; height:21px; font-size:11px;" id="sel-3ds-shell"></select>
+                    <button type="button" class="aqua-btn aqua-btn-small shell-star-btn" id="btn-3ds-shell-star" title="收藏/取消收藏当前壳色">☆</button>
+                    <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-shell-favs" title="批量管理收藏壳色" style="min-width:38px; padding:0 6px;">收藏</button>
+                  </div>
+                  <select class="aqua-select" style="width:136px; height:21px; font-size:11px;" id="sel-3ds-panel-filter">
+                    <option value="tn">TN 屏（标准）</option>
+                    <option value="ips">IPS 屏（仅新三）</option>
+                    <option value="raw">无屏幕滤镜</option>
                   </select>
-                  <label><input type="checkbox" id="chk-3ds-rgb565" checked /> RGB565色深 + 下屏压暗</label>
-                  <label><input type="checkbox" id="chk-3ds-hud" checked /> 叠加 HOME 图标/底栏</label>
+                  <label title="模拟 3DS 16 位 RGB565 色深与下屏压暗"><input type="checkbox" id="chk-3ds-rgb565" checked /> 实机色深</label>
+                  <label title="叠加主界面图标、顶栏与底栏"><input type="checkbox" id="chk-3ds-hud" checked /> 系统界面</label>
                 </div>
                 <div class="n3ds-shell is-new3ds show-hud screen-filter-3ds-tn" id="n3ds-mockup-live">
                   <div class="n3ds-lid">
@@ -280,11 +287,12 @@
                   </div>
                   <div class="n3ds-hinge" id="n3ds-hinge-bar" style="height:24px;">
                     <span style="width:6px;"></span>
+                    <span class="n3ds-hinge-cam" aria-hidden="true"></span>
                     <span class="n3ds-hinge-led"></span>
                   </div>
                   <div class="n3ds-deck">
                     <div class="n3ds-deck-main">
-                      <div class="n3ds-ctrl-col">
+                      <div class="n3ds-ctrl-col n3ds-ctrl-left">
                         <div class="n3ds-cpad-well"><div class="n3ds-cpad" id="hw-cpad" title="点击左右/上下滑动（模拟 SlowScroll 滚屏）"></div></div>
                         <div class="n3ds-dpad" title="十字键：移动下屏光标 &amp; 测试上屏左右滚屏">
                           <button type="button" class="dpad-hit dpad-up" id="hw-up" aria-label="Up"></button>
@@ -292,6 +300,7 @@
                           <button type="button" class="dpad-hit dpad-left" id="hw-left" aria-label="Left"></button>
                           <button type="button" class="dpad-hit dpad-right" id="hw-right" aria-label="Right"></button>
                         </div>
+                        <button type="button" class="n3ds-left-home" id="hw-home-2ds" title="HOME：开关实机图标与顶栏遮罩">HOME</button>
                       </div>
                       <div class="n3ds-bezel-bot">
                         <div class="n3ds-screen-bot">
@@ -339,7 +348,7 @@
               <div>
                 <div class="aqua-group">
                   <div class="aqua-group-title">
-                    <span>排版、时间点与字幕裁切</span>
+                    <span>画面与排版</span>
                     <label style="font-weight:400; font-size:11.5px; display:flex; align-items:center; gap:4px;">
                       <input type="checkbox" id="chk-3ds-enabled" checked /> 启用 3DS 构建
                     </label>
@@ -351,9 +360,9 @@
                   <div class="form-row">
                     <label>双屏模式：</label>
                     <select class="aqua-select flex-1" id="sel-3ds-mode">
-                      <option value="slowscroll">SlowScroll 全景横滚（1008×240）</option>
-                      <option value="single">Single 独立上下屏（412×240）</option>
-                      <option value="portrait_hinge">Portrait Hinge 竖屏跨转轴连续构图</option>
+                      <option value="slowscroll">全景横滚</option>
+                      <option value="single">独立静图</option>
+                      <option value="portrait_hinge">竖屏跨轴连图</option>
                     </select>
                   </div>
                   <div class="form-row" id="row-3ds-hinge">
@@ -363,27 +372,27 @@
                   </div>
                   <div class="pan-editor-box" id="box-3ds-portrait-pages" style="display:none;">
                     <div class="pan-editor-head">
-                      <span>跨转轴多页（最多 3 页 · 每页可独立选帧 / 传长图 / 调构图）</span>
+                      <span>跨轴多页（最多 3 页）</span>
                       <div style="display:flex; gap:5px; align-items:center;">
                         <select class="aqua-select" id="sel-3ds-portrait-scroll" style="height:20px; font-size:11px; padding:0 18px 0 6px; display:none;">
-                          <option value="slowscroll">上下双长卷连滚 (1008×240)</option>
-                          <option value="pagescroll">上连滚 + 下翻页 (1→2→3)</option>
-                          <option value="bouncescroll">上连滚 + 下往返 (1→2→3→2)</option>
+                          <option value="slowscroll">上下连滚</option>
+                          <option value="pagescroll">上滚 + 下翻页</option>
+                          <option value="bouncescroll">上滚 + 下往返</option>
                         </select>
-                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-portrait-add" title="新增一页跨转轴画面（3DS 硬件上限 3 页）">新增一页</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-portrait-add" title="最多 3 页">新增一页</button>
                       </div>
                     </div>
                     <div class="portrait-pages-strip" id="portrait-pages-strip"></div>
                   </div>
                   <div class="pan-editor-box" id="box-3ds-slowscroll">
                     <div class="pan-editor-head">
-                      <span>SlowScroll 全景横滚（1008×240）· 可直接拖屏或拖视口框</span>
+                      <span>全景横滚预览</span>
                       <select class="aqua-select" id="sel-3ds-pan-style" style="height:20px; font-size:11px; padding:0 18px 0 6px;">
-                        <option value="triptych">三联羽化拼接（左/中/右）</option>
-                        <option value="mirror">单帧镜像延展</option>
+                        <option value="triptych">三图拼接</option>
+                        <option value="mirror">单图镜像</option>
                       </select>
                     </div>
-                    <div class="pan-strip-wrap" id="pan-strip-wrap" title="左右拖动或点击预览 400px 实机窗口在 1008px 全景中的位置">
+                    <div class="pan-strip-wrap" id="pan-strip-wrap" title="左右拖动预览全景视口">
                       <img id="img-3ds-pan-strip" alt="1008x240 Panorama" />
                       <div class="pan-viewport-box" id="pan-viewport-box"></div>
                     </div>
@@ -417,10 +426,10 @@
                   <div class="form-row" id="row-3ds-bot-mode">
                     <label>下屏模式：</label>
                     <select class="aqua-select flex-1" id="sel-3ds-bot-mode">
-                      <option value="single">Single 单张下屏（1 张 320×240）</option>
-                      <option value="pagescroll">PageScroll 翻页循环（上限 3 张 · 1→2→3）</option>
-                      <option value="bouncescroll">BounceScroll 往返翻页（上限 3 张 · 1→2→3→2）</option>
-                      <option value="slowscroll">SlowScroll 下屏慢滚（3 联 1008×240）</option>
+                      <option value="single">单张静图</option>
+                      <option value="pagescroll">翻页循环（3 张）</option>
+                      <option value="bouncescroll">往返翻页（3 张）</option>
+                      <option value="slowscroll">下屏慢滚（3 张）</option>
                     </select>
                   </div>
                   <div class="form-row" id="row-3ds-bot-single">
@@ -431,7 +440,7 @@
                   </div>
                   <div class="pan-editor-box" id="box-3ds-bot-multi" style="display:none;">
                     <div class="pan-editor-head">
-                      <span>下屏多图（3DS 硬件上限 3 张 · 点击缩略图或按壳子 ←/→ 翻页）</span>
+                      <span>下屏多图（最多 3 张）</span>
                     </div>
                     <div class="bot-multi-strip" id="bot-multi-strip">
                       <button type="button" class="bot-frame-thumb active" id="btn-bot-thumb-0" data-bot-idx="0"><img id="img-bot-thumb-0" alt="Bottom 1" /><span>第一张</span></button>
@@ -459,18 +468,18 @@
                   </div>
                   <div class="pan-editor-box" id="box-3ds-xy">
                     <div class="pan-editor-head">
-                      <span id="lbl-3ds-xy-title">画面位移与缩放（X / Y / Zoom · 避开 Logo 与转轴）</span>
+                      <span id="lbl-3ds-xy-title">位置与缩放</span>
                       <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
                         <input type="file" id="inp-3ds-portrait-file" accept="image/*" style="display:none;" />
                         <input type="file" id="inp-3ds-bot-file" accept="image/*" style="display:none;" />
-                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-upload-portrait" title="导入完整单张长图（绝不预切分，自动识别竖屏连续构图）">导入长图</button>
-                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-upload-bot" title="单独导入一张本地静图作为下屏壁纸">替换下屏</button>
-                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-clear-ov" style="display:none;" title="清除自定义覆盖图，恢复视频抽帧">清除覆图</button>
-                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-auto-frame" title="自动识别图片比例与视觉主体，避开当前机型转轴区">智能识别</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-upload-portrait" title="导入本地长图作竖屏连图">导入长图</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-upload-bot" title="单独导入本地静图作下屏">替换下屏</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-clear-ov" style="display:none;" title="清除覆盖图并恢复抽帧">清除覆图</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-auto-frame" title="自动构图避开转轴">智能识别</button>
                         <button type="button" class="aqua-btn aqua-btn-small aqua-btn-primary" id="btn-xy-tab-top">编辑上屏</button>
                         <button type="button" class="aqua-btn aqua-btn-small" id="btn-xy-tab-bot">编辑下屏</button>
                         <span class="pill-tag ok" id="badge-xy-linked" style="display:none;">双屏连动</span>
-                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-xy-reset" title="重置当前屏幕 X/Y/缩放">位移归零</button>
+                        <button type="button" class="aqua-btn aqua-btn-small" id="btn-3ds-xy-reset" title="重置位移与缩放">位移归零</button>
                       </div>
                     </div>
                     <div class="form-row pan-row">
@@ -504,7 +513,7 @@
 
                 <div class="aqua-group">
                   <div class="aqua-group-title">
-                    <span>严格立体声 BCSTM 音频预算（严禁单声道死机）</span>
+                    <span title="严格立体声 BCSTM，防止实机单声道死机">背景音乐（BGM）</span>
                     <div style="display:flex; gap:10px; font-weight:400; font-size:11.5px;">
                       <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="chk-3ds-reuse-bgm" checked /> 复用音频</label>
                       <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="chk-3ds-bgm" checked /> 启用音频</label>
@@ -526,7 +535,7 @@
                     <span style="width:52px; font-family:var(--aqua-mono); font-size:11.5px;" id="lbl-3ds-bgm-gain">-1.5dB</span>
                   </div>
                   <div style="margin:6px 0 4px; display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:11px; color:#333;">
-                    <span>预计 16kHz 立体声 BCSTM（硬上限 3.21 MiB）</span>
+                    <span title="16kHz 立体声 BCSTM，3DS 硬上限 3.21 MiB">音频体积（上限 3.21 MiB）</span>
                     <strong id="lbl-3ds-budget" style="white-space:nowrap;">~3.12 MiB</strong>
                   </div>
                   <div class="aqua-progress-wrap">
@@ -540,7 +549,7 @@
 
                 <div class="aqua-group">
                   <div class="aqua-group-title">
-                    <span>3DS 安检清单（立体声 ch=2 · INFO=0x100 · 解码回环）</span>
+                    <span title="校验立体声声道、块对齐与解码回环">3DS 安检清单</span>
                     <span id="badge-3ds-val"></span>
                   </div>
                   <div class="safety-list" id="list-3ds-val"></div>
@@ -553,9 +562,9 @@
           <div class="tab-pane" id="tab-psv">
             <div class="aqua-group">
               <div class="aqua-group-title">
-                <span>PS Vita 动态壁纸参数 &amp; 流畅度预算（vtatheme.suprx）</span>
+                <span>动态壁纸与性能</span>
                 <div style="display:flex; gap:12px; font-weight:400; font-size:11.5px;">
-                  <label style="display:flex; align-items:center; gap:4px;" title="调画面或调页序时直接复用已编码的 bgm.at9，4 秒极速重编"><input type="checkbox" id="chk-psv-reuse-bgm" checked /> 复用已有 AT9（秒编）</label>
+                  <label style="display:flex; align-items:center; gap:4px;" title="复用已编码 AT9 音频加快重编"><input type="checkbox" id="chk-psv-reuse-bgm" checked /> 复用音频</label>
                   <label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" id="chk-psv-enabled" checked /> 启用 PSV 构建</label>
                 </div>
               </div>
@@ -568,18 +577,18 @@
                   <div class="form-row">
                     <label>画质规格：</label>
                     <select class="aqua-select flex-1" id="sel-psv-res">
-                      <option value="480x272">480×272（高清 · 建议超频 444MHz+）</option>
-                      <option value="400x224">400×224（清晰防卡顿甜点 · 省 32% 算力）</option>
-                      <option value="320x176">320×176（极速丝滑 · 默认频率零卡顿）</option>
+                      <option value="480x272">480×272（高清 · 需超频）</option>
+                      <option value="400x224">400×224（均衡 · 推荐）</option>
+                      <option value="320x176">320×176（轻量 · 极顺）</option>
                     </select>
                   </div>
                   <div class="form-row">
                     <label>帧率帧数：</label>
-                    <select class="aqua-select" style="width:138px;" id="sel-psv-fps">
-                      <option value="4">4 fps（最省 CPU）</option>
-                      <option value="5">5 fps（防卡顿甜点）</option>
-                      <option value="6">6 fps（标准推荐）</option>
-                      <option value="8">8 fps（高帧 · 需超频）</option>
+                    <select class="aqua-select" style="width:128px;" id="sel-psv-fps">
+                      <option value="4">4 fps（省电）</option>
+                      <option value="5">5 fps（流畅）</option>
+                      <option value="6">6 fps（标准）</option>
+                      <option value="8">8 fps（高帧）</option>
                     </select>
                     <input type="number" class="aqua-input" style="width:72px;" id="inp-psv-frames" min="10" max="42" value="21" />
                     <span style="font-size:11.5px; color:#555;">帧/页</span>
@@ -592,14 +601,14 @@
                     <span style="width:52px; font-family:var(--aqua-mono); font-size:11.5px;" id="lbl-psv-gain">-6.0dB</span>
                   </div>
                   <div style="margin:4px 0; display:flex; justify-content:space-between; font-size:11.5px;">
-                    <span>LiveArea 流畅度预算（基于分辨率 × 帧率 × 页数）</span>
+                    <span title="基于分辨率 × 帧率 × 页数估算">流畅度预算</span>
                     <strong id="lbl-psv-fluidity">Silky / 7 页</strong>
                   </div>
                   <div class="aqua-progress-wrap">
                     <div class="aqua-progress-fill" id="bar-psv-fluidity" style="width:78%;"></div>
                   </div>
                   <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:12px; flex-wrap:wrap;">
-                    <button class="aqua-btn aqua-btn-small" id="btn-psv-antilag" title="一键切到防卡顿轻量参数（复用 AT9，5 秒重编即可推机）">防卡优化</button>
+                    <button class="aqua-btn aqua-btn-small" id="btn-psv-antilag" title="切到轻量参数并快速重编">防卡优化</button>
                     <button class="aqua-btn aqua-btn-small" id="btn-psv-sort-chrono">时间排序</button>
                     <button class="aqua-btn aqua-btn-small" id="btn-psv-add-page">新增一页</button>
                     <button class="aqua-btn aqua-btn-primary" id="btn-build-psv">构建安检</button>
@@ -610,7 +619,7 @@
 
             <div class="aqua-group">
               <div class="aqua-group-title">
-                <span>上下翻页切换动画与主机视效（vtatheme.suprx 原生 15 种动效 · 无插件自动回退原厂）</span>
+                <span title="支持 vtatheme.suprx 15 种动效，无插件自动回退默认">翻页动画与视效</span>
                 <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-fx-demo">试看动效</button>
               </div>
               <div class="aqua-grid-2" style="grid-template-columns: minmax(0, 1.2fr) minmax(240px, 0.8fr); align-items:center;">
@@ -618,33 +627,33 @@
                   <div class="form-row">
                     <label>翻页动效：</label>
                     <select class="aqua-select flex-1" id="sel-psv-scroll-fx">
-                      <option value="stock">原厂默认（平推滑动）</option>
-                      <option value="random">每次翻页随机混播（立方体/瀑布/波浪/卡牌）</option>
-                      <option value="cube_out">3D 外凸立方体（cube_out）</option>
-                      <option value="cube_in">3D 内凹立方体（cube_in）</option>
-                      <option value="cascade">瀑布错落飞出（cascade）</option>
-                      <option value="stairs">阶梯逐行退场（stairs）</option>
-                      <option value="wave">波浪起伏切换（wave）</option>
-                      <option value="vortex">漩涡旋转吸入（vortex）</option>
-                      <option value="scatter">气泡四散飞溅（scatter）</option>
-                      <option value="hinge">合页开门翻转（hinge）</option>
-                      <option value="card">3D 卡牌翻面（card）</option>
-                      <option value="blinds">百叶窗翻转（blinds）</option>
-                      <option value="spin">3D 旋转切换（spin）</option>
-                      <option value="chomp">上下咬合切换（chomp）</option>
-                      <option value="shrink">缩放淡切（shrink）</option>
-                      <option value="fade">丝滑淡入淡出（fade）</option>
-                      <option value="stay_put">气泡原地驻留（stay_put）</option>
+                      <option value="stock">默认滑动</option>
+                      <option value="random">随机混播</option>
+                      <option value="cube_out">外凸立方体</option>
+                      <option value="cube_in">内凹立方体</option>
+                      <option value="cascade">瀑布飞出</option>
+                      <option value="stairs">阶梯退场</option>
+                      <option value="wave">波浪起伏</option>
+                      <option value="vortex">漩涡吸入</option>
+                      <option value="scatter">气泡四散</option>
+                      <option value="hinge">合页开门</option>
+                      <option value="card">卡牌翻面</option>
+                      <option value="blinds">百叶窗</option>
+                      <option value="spin">3D 旋转</option>
+                      <option value="chomp">上下咬合</option>
+                      <option value="shrink">缩放淡切</option>
+                      <option value="fade">淡入淡出</option>
+                      <option value="stay_put">原地驻留</option>
                     </select>
                   </div>
                   <div class="form-row">
                     <label>缓动强度：</label>
-                    <select class="aqua-select" style="width:128px;" id="sel-psv-scroll-ease">
-                      <option value="out">减速缓出（out）</option>
-                      <option value="outBack">弹性回弹（outBack）</option>
-                      <option value="inOut">平滑进出（inOut）</option>
-                      <option value="in">加速缓入（in）</option>
-                      <option value="linear">线性匀速（linear）</option>
+                    <select class="aqua-select" style="width:110px;" id="sel-psv-scroll-ease">
+                      <option value="out">减速缓出</option>
+                      <option value="outBack">弹性回弹</option>
+                      <option value="inOut">平滑进出</option>
+                      <option value="in">加速缓入</option>
+                      <option value="linear">线性匀速</option>
                     </select>
                     <input type="range" class="aqua-slider flex-1" id="sld-psv-scroll-intensity" min="0.2" max="2.0" step="0.1" value="1.0" />
                     <span style="width:42px; text-align:right; font-family:var(--aqua-mono); font-size:11px;" id="lbl-psv-scroll-intensity">1.0×</span>
@@ -652,26 +661,26 @@
                   <div class="form-row" style="margin-bottom:0;">
                     <label>扩展视效：</label>
                     <select class="aqua-select flex-1" id="sel-psv-motion" title="陀螺仪倾斜视差">
-                      <option value="off">陀螺仪视差：关</option>
-                      <option value="float">陀螺仪：悬浮视差</option>
-                      <option value="turn">陀螺仪：3D 倾斜</option>
+                      <option value="off">陀螺仪：关</option>
+                      <option value="float">陀螺仪：悬浮</option>
+                      <option value="turn">陀螺仪：倾斜</option>
                       <option value="both">陀螺仪：悬浮+倾斜</option>
                     </select>
-                    <select class="aqua-select flex-1" id="sel-psv-icon-layout" title="LiveArea 气泡排布曲面">
-                      <option value="grid">气泡布局：原厂网格</option>
-                      <option value="book">气泡布局：书页弧面</option>
-                      <option value="sphere">气泡布局：球面凸起</option>
-                      <option value="sphereInside">气泡布局：环形内凹</option>
+                    <select class="aqua-select flex-1" id="sel-psv-icon-layout" title="气泡排布曲面">
+                      <option value="grid">布局：网格</option>
+                      <option value="book">布局：书页</option>
+                      <option value="sphere">布局：球面</option>
+                      <option value="sphereInside">布局：内凹</option>
                     </select>
-                    <select class="aqua-select flex-1" id="sel-psv-app-fx" title="打开应用页左右切换动效">
-                      <option value="stock">应用页切换：原厂</option>
-                      <option value="cube_in">应用页：3D 立方体</option>
-                      <option value="shrink">应用页：缩放切换</option>
+                    <select class="aqua-select flex-1" id="sel-psv-app-fx" title="应用页左右切换动效">
+                      <option value="stock">应用页：默认</option>
+                      <option value="cube_in">应用页：立方体</option>
+                      <option value="shrink">应用页：缩放</option>
                     </select>
                   </div>
                 </div>
-                <div class="psv-fx-stage" id="psv-fx-stage" title="点击试看当前选中的上下翻页动效">
-                  <div class="psv-fx-topbar"><span>PS Vita · LiveArea 动效试看</span><span id="psv-fx-stage-tag">stock</span></div>
+                <div class="psv-fx-stage" id="psv-fx-stage" title="点击试看动效">
+                  <div class="psv-fx-topbar"><span>动效预览</span><span id="psv-fx-stage-tag">stock</span></div>
                   <div class="psv-fx-bubbles" id="psv-fx-bubbles">
                     <div class="psv-fx-row"><i></i><i></i><i></i></div>
                     <div class="psv-fx-row"><i></i><i></i><i></i><i></i></div>
@@ -684,10 +693,10 @@
             <div class="aqua-group" id="group-psv-bubbles">
               <input type="file" id="inp-psv-bubble-file" accept="image/*" style="display:none;" />
               <div class="aqua-group-title">
-                <span>消息提醒气泡、顶栏配色与 21 个系统气泡定制（实时色相 / 质感外环 / 单项换图）</span>
+                <span>系统气泡与顶栏</span>
                 <div style="display:flex; gap:6px;">
-                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-bub-sync" title="一键同步当前主题配色到气泡与顶栏">同步配色</button>
-                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-bub-reset" title="恢复原厂气泡风格并清除全部自定义图">全部还原</button>
+                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-bub-sync" title="同步当前主题配色">同步配色</button>
+                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-bub-reset" title="恢复默认并清除自选图">全部还原</button>
                 </div>
               </div>
 
@@ -697,10 +706,10 @@
                   <span class="psv-prev-ind" id="psv-prev-ind-l">PS Vita · Wi-Fi</span>
                   <div class="psv-prev-bar-right">
                     <span class="psv-prev-ind" id="psv-prev-ind-r">23:12  ▮▮▮</span>
-                    <div class="psv-notice-corner" id="psv-prev-notice-idle" data-bub-slot="notices.png" title="平时无新消息气泡 (notices.png) — 点击自定义">
+                    <div class="psv-notice-corner" id="psv-prev-notice-idle" data-bub-slot="notices.png" title="平时气泡 · 点击更换">
                       <img id="img-psv-notice-idle" alt="Idle Notice" />
                     </div>
-                    <div class="psv-notice-corner unread" id="psv-prev-notice-new" data-bub-slot="notice.png" title="有未读消息气泡 (notice.png) — 点击自定义">
+                    <div class="psv-notice-corner unread" id="psv-prev-notice-new" data-bub-slot="notice.png" title="未读消息气泡 · 点击更换">
                       <img id="img-psv-notice-new" alt="New Notice" />
                       <span class="psv-notice-count" id="lbl-psv-notice-count">3</span>
                     </div>
@@ -708,13 +717,13 @@
                 </div>
                 <div class="psv-prev-lower">
                   <div class="psv-prev-lock-notify" id="psv-prev-lock-notify">
-                    <div style="font-weight:700;">锁屏消息提醒预览</div>
-                    <div style="opacity:0.88; font-size:10.5px;">来自 Handheld Theme Studio · 新主题已就绪</div>
+                    <div style="font-weight:700;">锁屏通知预览</div>
+                    <div style="opacity:0.88; font-size:10.5px;">新主题已就绪</div>
                   </div>
                   <div class="psv-prev-dots">
-                    <img id="img-psv-dot-base1" data-bub-slot="basePage.png" title="未选中页点 (basePage.png) — 点击自定义" alt="Base Dot" />
-                    <img id="img-psv-dot-cur" data-bub-slot="curPage.png" title="当前页点 (curPage.png) — 点击自定义" alt="Cur Dot" />
-                    <img id="img-psv-dot-base2" data-bub-slot="basePage.png" title="未选中页点 (basePage.png) — 点击自定义" alt="Base Dot" />
+                    <img id="img-psv-dot-base1" data-bub-slot="basePage.png" title="未选页点 · 点击更换" alt="Base Dot" />
+                    <img id="img-psv-dot-cur" data-bub-slot="curPage.png" title="当前页点 · 点击更换" alt="Cur Dot" />
+                    <img id="img-psv-dot-base2" data-bub-slot="basePage.png" title="未选页点 · 点击更换" alt="Base Dot" />
                   </div>
                 </div>
               </div>
@@ -737,11 +746,11 @@
                   <div class="form-row">
                     <label>着色模式：</label>
                     <select class="aqua-select flex-1" id="sel-psv-bub-mode">
-                      <option value="harmonize">同色系多色和谐（21 气泡各有区分 · 推荐）</option>
-                      <option value="gradient">自定义渐变色（双色 / 三色 · 环形 / 线性 / 放射）</option>
-                      <option value="hsv">原图色相 / 饱和 / 亮度直调</option>
-                      <option value="duotone">双色主题映射（暗底 → 主色）</option>
-                      <option value="mono_tint">单色玻璃徽章着色</option>
+                      <option value="harmonize">同色系和谐（推荐）</option>
+                      <option value="gradient">自定义渐变</option>
+                      <option value="hsv">色相亮度直调</option>
+                      <option value="duotone">双色映射</option>
+                      <option value="mono_tint">单色徽章</option>
                     </select>
                   </div>
                   <div class="form-row">
@@ -764,28 +773,28 @@
                   <div class="form-row">
                     <label>气泡外环：</label>
                     <select class="aqua-select flex-1" id="sel-psv-bub-ring">
-                      <option value="none">无外环（原厂样式）</option>
-                      <option value="glossy">水晶高光环（Glossy）</option>
-                      <option value="neon">霓虹细边发光环（Neon）</option>
-                      <option value="double">精致双圈描边（Double）</option>
-                      <option value="pixel">复古像素点阵环（Pixel）</option>
+                      <option value="none">无外环</option>
+                      <option value="glossy">水晶高光</option>
+                      <option value="neon">霓虹细边</option>
+                      <option value="double">双圈描边</option>
+                      <option value="pixel">复古像素</option>
                     </select>
                   </div>
                   <div class="form-row">
                     <label>消息形态：</label>
                     <select class="aqua-select flex-1" id="sel-psv-notice-shape">
-                      <option value="base">原图气泡（跟随色相/自传）</option>
-                      <option value="circle">程序生成 · 玻璃圆球</option>
-                      <option value="star">程序生成 · 五角星徽章</option>
-                      <option value="heart">程序生成 · 爱心徽章</option>
-                      <option value="diamond">程序生成 · 菱形晶石</option>
-                      <option value="cat">程序生成 · 猫耳气泡</option>
+                      <option value="base">原图气泡</option>
+                      <option value="circle">玻璃圆球</option>
+                      <option value="star">五角星</option>
+                      <option value="heart">爱心</option>
+                      <option value="diamond">菱形</option>
+                      <option value="cat">猫耳</option>
                     </select>
                   </div>
                   <div class="form-row" style="margin-bottom:0;">
                     <label>页点形态：</label>
                     <select class="aqua-select flex-1" id="sel-psv-dot-shape">
-                      <option value="base">原厂圆点（跟随色相/自传）</option>
+                      <option value="base">原厂圆点</option>
                       <option value="circle">发光圆点</option>
                       <option value="star">四角星</option>
                       <option value="diamond">菱形</option>
@@ -799,7 +808,7 @@
               <!-- Custom 2- / 3-Stop Gradient Studio -->
               <div class="pan-editor-box" id="box-psv-grad" style="display:none; margin-top:8px;">
                 <div class="pan-editor-head">
-                  <span>气泡渐变色工坊（实时作用于全部 21 气泡与消息气泡）</span>
+                  <span>渐变配色</span>
                   <div style="display:flex; gap:4px; flex-wrap:wrap;">
                     <button type="button" class="aqua-btn aqua-btn-small" data-gpreset="bluepink">蓝粉霓虹</button>
                     <button type="button" class="aqua-btn aqua-btn-small" data-gpreset="aurora">极光青紫</button>
@@ -814,11 +823,11 @@
                   <label class="swatch-item"><input type="color" id="col-psv-g2" value="#ff47c2" /><span>终色</span></label>
                   <label style="display:inline-flex; align-items:center; gap:3px; font-size:11px; cursor:pointer;"><input type="checkbox" id="chk-psv-gu3" />三色</label>
                   <label class="swatch-item" id="wrap-psv-g3" style="display:none;"><input type="color" id="col-psv-g3" value="#ffe066" /><span>辅色</span></label>
-                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-grad-swap" title="互换起止颜色">反转</button>
-                  <select class="aqua-select" id="sel-psv-gstyle" style="height:22px; font-size:11px; width:136px;">
-                    <option value="conic">环形霓虹渐变（无接缝）</option>
-                    <option value="linear">线性方向渐变</option>
-                    <option value="radial">中心放射（内→外环）</option>
+                  <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-grad-swap" title="互换颜色">反转</button>
+                  <select class="aqua-select" id="sel-psv-gstyle" style="height:22px; font-size:11px; width:104px;">
+                    <option value="conic">环形渐变</option>
+                    <option value="linear">线性渐变</option>
+                    <option value="radial">放射渐变</option>
                   </select>
                   <span style="font-size:11px; color:#445;">角度：</span>
                   <input type="range" class="aqua-slider" id="sld-psv-gangle" min="0" max="360" step="5" value="135" style="width:96px; flex:1 1 80px; min-width:60px;" />
@@ -840,10 +849,10 @@
               </div>
 
               <!-- 4 Special Bubble Slots + 21 System App Bubbles -->
-              <div class="psv-bub-section-label">消息气泡 &amp; 翻页点（点击换图 / 视频截帧 / 还原）</div>
+              <div class="psv-bub-section-label">消息气泡与页点（点击替换）</div>
               <div class="psv-special-grid" id="psv-special-bubbles"></div>
               <div class="psv-bub-section-label">
-                <span>21 个系统应用气泡（17 官方 + 4 vtatheme 扩展 · 点击任意气泡可独立换图或视频截帧）</span>
+                <span>系统应用气泡（21 个 · 点击替换）</span>
                 <button type="button" class="aqua-btn aqua-btn-small" id="btn-psv-bub-toggle-grid">收起列表</button>
               </div>
               <div class="psv-app-bubbles-grid" id="psv-app-bubbles-grid"></div>
@@ -851,26 +860,26 @@
 
             <div class="aqua-group">
               <div class="aqua-group-title">
-                <span>多页循环片段编排（支持左右调序与单页秒数精调）</span>
+                <span>动态壁纸分页</span>
                 <span id="psv-pages-count" style="font-size:11.5px; font-weight:400; color:#555;">7 页</span>
               </div>
               <div class="filter-bar">
                 <span style="font-weight:700; color:#1f3b5d;">实机滤镜：</span>
-                <select class="aqua-select" style="width:186px; height:21px; font-size:11px;" id="sel-psv-panel-filter">
-                  <option value="oled">PSV 1000 OLED（深黑高饱和）</option>
-                  <option value="lcd">PSV 2000 LCD（柔和中性屏）</option>
-                  <option value="raw">原始无屏幕滤镜</option>
+                <select class="aqua-select" style="width:146px; height:21px; font-size:11px;" id="sel-psv-panel-filter">
+                  <option value="oled">PSV 1000（OLED）</option>
+                  <option value="lcd">PSV 2000（LCD）</option>
+                  <option value="raw">无屏幕滤镜</option>
                 </select>
-                <label><input type="checkbox" id="chk-psv-animate" checked /> 动态播放 VTV 成品循环</label>
-                <label><input type="checkbox" id="chk-psv-vtvsim" checked /> VTV1 256色 + 实机分辨率模拟</label>
-                <label><input type="checkbox" id="chk-psv-hud" checked /> 叠加 LiveArea 气泡与顶栏</label>
+                <label><input type="checkbox" id="chk-psv-animate" checked /> 播放动效</label>
+                <label title="模拟 256 色与实机分辨率"><input type="checkbox" id="chk-psv-vtvsim" checked /> 实机画质</label>
+                <label><input type="checkbox" id="chk-psv-hud" checked /> 系统界面</label>
               </div>
               <div class="psv-pages-grid show-hud screen-filter-psv-oled" id="psv-pages-grid"></div>
             </div>
 
             <div class="aqua-group">
               <div class="aqua-group-title">
-                <span>PS Vita 安检清单（VTV1 逐帧 zlib · 8-bit 索引 PNG · theme.xml · AT9）</span>
+                <span title="校验 VTV1、索引 PNG、theme.xml 与 AT9 音频">PSV 安检清单</span>
                 <span id="badge-psv-val"></span>
               </div>
               <div class="safety-list" id="list-psv-val"></div>
@@ -881,11 +890,11 @@
           <div class="tab-pane" id="tab-fleet">
             <div class="aqua-group">
               <div class="aqua-group-title">
-                <span>掌机舰队状态（并行 FTP 探测 · 3DS ID0 / extdata 核验 · PSV app.db 体检）</span>
+                <span>掌机列表与连接</span>
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <button class="aqua-btn" id="btn-add-console">新增掌机</button>
                   <button class="aqua-btn" id="btn-probe-fleet">扫描在线</button>
-                  <button class="aqua-btn" id="btn-deploy-all-passed" title="把库中所有已安检通过的主题并行推到选中掌机">全推绿灯</button>
+                  <button class="aqua-btn" id="btn-deploy-all-passed" title="将所有安检通过的主题推至选中掌机">全推绿灯</button>
                   <button class="aqua-btn aqua-btn-primary" id="btn-deploy-current">推送当前</button>
                 </div>
               </div>
@@ -906,10 +915,10 @@
               </table>
               <div style="display:flex; align-items:center; justify-content:space-between; margin-top:10px; gap:12px; flex-wrap:wrap;">
                 <div style="display:flex; gap:16px; font-size:12px;">
-                  <label><input type="checkbox" id="chk-deploy-appdb" checked /> PSV 推送后自动事务写入 <code>app.db</code>（8KB 块写 + SHA-256 回读 + 自动回滚）</label>
-                  <label><input type="checkbox" id="chk-deploy-force" /> 强制覆盖未变更文件</label>
+                  <label title="安全事务写入 app.db，失败自动回滚"><input type="checkbox" id="chk-deploy-appdb" checked /> 自动注册 PSV 主题</label>
+                  <label><input type="checkbox" id="chk-deploy-force" /> 强制覆盖文件</label>
                 </div>
-                <span style="font-size:11px; color:#555;">所有推送前不可绕过二次安检闸门</span>
+                <span style="font-size:11px; color:#555;">推送前自动安检</span>
               </div>
             </div>
 
@@ -921,7 +930,7 @@
               <div class="aqua-progress-wrap" style="margin-bottom:10px;">
                 <div class="aqua-progress-fill" id="job-progress-bar" style="width:0%;"></div>
               </div>
-              <div class="aqua-console" id="job-console">Handheld Theme Studio 已就绪。选中左侧主题即可编辑、构建、安检或并行推送至 3DS 与 PS Vita。</div>
+              <div class="aqua-console" id="job-console">已就绪，选中左侧主题开始编辑。</div>
             </div>
           </div>
         </div>
@@ -954,7 +963,7 @@
   </main>
 
   <div class="aqua-ctx-menu" id="aqua-ctx-menu" role="menu"></div>
-  <script src="/i18n.js?v=1.0.4"></script>
-  <script src="/app.js?v=1.0.39"></script>
+  <script src="/i18n.js?v=1.0.7"></script>
+  <script src="/app.js?v=1.0.42"></script>
 </body>
 </html>
